@@ -2,26 +2,27 @@ import { useState, useEffect, useRef } from "react";
 
 /* ============================================================
    PARTAGE AMIABLE — FIDAL Notaires
-   (la cave du cabinet)
-   Esprit FIDAL Apps : bleu nuit, turquoise au trait,
-   capitales espacées (Open Sans), italiques Gelasio,
-   touche ocre en accent.
-   Backend : /api/items (Postgres), /api/identify (Anthropic),
-   /api/associes (Drive). Archivage Drive côté serveur.
+   (la cave de l'étude)
+   15/12/2026 (JFD : « elle a vieilli dans son look », « on fait tout ») — refonte aux couleurs de la suite :
+   nuit #0F2238 et cyan #6DD5DC de l'animation d'ouverture, titres Georgia ; connexion par CARNET (voile dans
+   index.html, plus de liste déroulante des noms) ; barre unique (recherche, couleurs, bouton « Filtres ») ;
+   grille de cartes sur ordinateur ; notes en deux pastilles nettes ; régions harmonisées ; cartes d'attente
+   pendant l'ouverture ; le haut se replie de lui-même quand on ouvre « Nouveau rapport ».
+   Backend : /api/items (Postgres), /api/identify (Anthropic). Archivage Drive côté serveur.
    ============================================================ */
 
 const C = {
-  fond: "#0C1827",
-  nuit: "#08111E",
-  carteH: "#1A2C45",
-  carteB: "#111F34",
-  bord: "#24395544",
-  filet: "#22364F",
-  teal: "#7CC4BF",
-  tealDim: "#5E9C98",
-  blanc: "#F2F6FA",
-  gris: "#8DA2B8",
-  grisFonce: "#5E7287",
+  fond: "#0F2238",
+  nuit: "#0B1A2C",
+  carteH: "#17304C",
+  carteB: "#122740",
+  bord: "#2A456655",
+  filet: "#24405F",
+  teal: "#6DD5DC",
+  tealDim: "#4FA8AE",
+  blanc: "#E8EFF5",
+  gris: "#92A6B8",
+  grisFonce: "#647B92",
 };
 const OCRE = "#F2D27E";
 
@@ -56,15 +57,16 @@ const fontBody = { fontFamily: "'Open Sans', 'Segoe UI', sans-serif" };
 
 const fondTexture = {
   backgroundColor: C.fond,
-  backgroundImage:
-    "repeating-radial-gradient(circle at 50% -20%, rgba(255,255,255,0.016) 0px, rgba(255,255,255,0.016) 1px, transparent 1px, transparent 110px)",
+  backgroundImage: "radial-gradient(1200px 600px at 50% -200px, #1B3A5C 0%, transparent 70%)",
+  backgroundAttachment: "fixed",
 };
+const fontTitre = { fontFamily: "Georgia, 'Times New Roman', serif", fontWeight: 400 };
 
 const tuile = {
-  background: `linear-gradient(160deg, ${C.carteH} 0%, ${C.carteB} 100%)`,
+  background: `linear-gradient(170deg, ${C.carteH} 0%, ${C.carteB} 100%)`,
   border: `1px solid ${C.bord}`,
-  borderRadius: 22,
-  boxShadow: "0 14px 30px rgba(0,0,0,0.35), inset 0 1px 0 rgba(255,255,255,0.05)",
+  borderRadius: 16,
+  boxShadow: "0 10px 28px rgba(0,0,0,0.28), inset 0 1px 0 rgba(255,255,255,0.04)",
 };
 
 const champ = {
@@ -133,7 +135,7 @@ const chipCouleur = {
 
 // [valeur de filtre, libellé, fond, texte, liseré turquoise ?, bulles ?]
 const COULEURS = [
-  ["", "Tous", "#7CC4BF", "#08111E", false, false],
+  ["", "Tous", "#6DD5DC", "#0B1A2C", false, false],
   ["rouge", "Rouge", "#561A24", "#F2F6FA", false, false],
   ["blanc", "Blanc", "#8A6F2A", "#F2F6FA", false, false],
   ["ros", "Rosé", "#AE4F60", "#F2F6FA", false, false],
@@ -499,23 +501,222 @@ function Coeur({ plein, taille = 18 }) {
   );
 }
 
+/* ---------- 15/12/2026 : notes, régions, pastilles ---------- */
+
+// « Wine-Searcher (agrégat critiques) » → « Wine-Searcher » : le nom complet reste au survol
+function guideCourt(g) {
+  const c = String(g || "").replace(/\s*\([^)]*\)\s*/g, " ").replace(/\s+/g, " ").trim();
+  return c || "Critique";
+}
+
+// Régions harmonisées : « Bordeaux (Libournais) » et « Bordeaux - Libournais » deviennent « Bordeaux – Libournais » ;
+// sans région, la cuvée effervescente ou le mot « champagne » donnent « Champagne » ; sinon « Autres régions »
+function regionPropre(it) {
+  let r = String(it.region || "").trim();
+  if (!r) {
+    const t = [it.nom, it.detail, it.couleur].join(" ").toLowerCase();
+    if (/champagne|efferv|cr[ée]mant/.test(t)) return "Champagne";
+    const pt = REGIONS_CARTE.find(([n]) => t.normalize("NFD").replace(/[̀-ͯ]/g, "").includes(n.normalize("NFD").replace(/[̀-ͯ]/g, "")));
+    if (pt) return pt[0].charAt(0).toUpperCase() + pt[0].slice(1);
+    return "Autres régions";
+  }
+  r = r
+    .replace(/\s*\(([^)]+)\)/g, " – $1")
+    .replace(/\s+[-–—]\s+/g, " – ")
+    .replace(/\s+/g, " ")
+    .trim();
+  return r.charAt(0).toUpperCase() + r.slice(1);
+}
+
+function couleurDe(it) {
+  const c = (it.couleur || "").toLowerCase();
+  const t = [it.nom, it.detail].join(" ").toLowerCase();
+  if (c.includes("efferv") || /champagne|cr[ée]mant/.test(c + " " + t)) return ["Bulles", "#2A4A6E"];
+  if (c.includes("rouge")) return ["Rouge", "#7A2333"];
+  if (c.includes("blanc")) return ["Blanc", "#A88A3A"];
+  if (c.includes("ros")) return ["Rosé", "#C25E70"];
+  return null;
+}
+
+function PastilleNote({ libelle, valeur, titre, accent, petite }) {
+  return (
+    <span
+      title={titre || libelle}
+      style={{
+        display: "inline-flex",
+        flexDirection: petite ? "row" : "column",
+        alignItems: petite ? "baseline" : "flex-start",
+        gap: petite ? 6 : 1,
+        padding: petite ? "4px 9px" : "6px 12px",
+        borderRadius: 10,
+        background: accent ? `${OCRE}1F` : `${C.teal}14`,
+        border: `1px solid ${accent ? OCRE + "55" : C.teal + "40"}`,
+        minWidth: petite ? 0 : 74,
+      }}
+    >
+      <span style={{ ...fontCaps, fontSize: 8.5, letterSpacing: petite ? "0.1em" : "0.16em", color: C.gris, whiteSpace: "nowrap", maxWidth: petite ? 92 : 120, overflow: "hidden", textOverflow: "ellipsis" }}>
+        {petite && libelle === "FIDAL Notaires" ? "FIDAL" : libelle}
+      </span>
+      <span style={{ ...fontBody, fontWeight: 700, fontSize: petite ? 14 : 17, color: accent ? OCRE : C.teal, lineHeight: 1.1 }}>
+        {valeur}
+        <span style={{ fontSize: petite ? 10 : 11, fontWeight: 600, color: C.grisFonce }}>/100</span>
+      </span>
+    </span>
+  );
+}
+
+function Notes({ it, petite }) {
+  const nGuide = noteGuideSur100(it.noteGuide);
+  const moy = moyenne(it.avis);
+  const nbAvis = (it.avis || []).filter((a) => a.note > 0).length;
+  if (!it.noteGuide && moy === null) {
+    return <span style={{ color: C.grisFonce, fontSize: 12, ...fontSerifIt }}>Pas encore noté</span>;
+  }
+  return (
+    <span style={{ display: "inline-flex", gap: petite ? 6 : 8, flexWrap: "wrap", alignItems: "stretch" }}>
+      {it.noteGuide &&
+        (nGuide !== null ? (
+          <PastilleNote libelle={guideCourt(it.guide)} titre={it.guide || "Guide"} valeur={nGuide} petite={petite} />
+        ) : (
+          <span title={it.guide} style={{ color: C.teal, fontSize: 12, alignSelf: "center" }}>
+            {guideCourt(it.guide)} · {it.noteGuide}
+          </span>
+        ))}
+      {moy !== null && (
+        <PastilleNote
+          libelle="FIDAL Notaires"
+          titre={`Moyenne de l'étude, ${nbAvis} avis`}
+          valeur={Math.round(moy * 10)}
+          accent
+          petite={petite}
+        />
+      )}
+    </span>
+  );
+}
+
+function Pictogramme({ nom, taille = 18, couleur = "currentColor" }) {
+  const p = {
+    loupe: "M10.5 18a7.5 7.5 0 1 1 0-15 7.5 7.5 0 0 1 0 15zm5.3-2.2L21 21",
+    filtres: "M4 6h16M7 12h10M10 18h4",
+    grille: "M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z",
+    liste: "M4 6h16M4 12h16M4 18h16",
+    livre: "M5 4h10a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3zM5 17a3 3 0 0 1 3-3h10",
+    croix: "M6 6l12 12M18 6L6 18",
+    appareil: "M4 8h3l2-3h6l2 3h3v11H4zM12 17a4 4 0 1 0 0-8 4 4 0 0 0 0 8z",
+  }[nom];
+  return (
+    <svg width={taille} height={taille} viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <path d={p} stroke={couleur} strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
+const CSS_CAVE = `
+  .pa button:disabled { opacity: .45; cursor: default; }
+  .pa button:focus-visible, .pa input:focus-visible, .pa textarea:focus-visible, .pa select:focus-visible { outline: 2px solid ${C.teal}; outline-offset: 2px; }
+  .pa-entete { position: sticky; top: 0; z-index: 20; background: ${C.fond}EE; backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); border-bottom: 1px solid ${C.filet}; padding-top: env(safe-area-inset-top, 0px); }
+  .pa-largeur { max-width: 1180px; margin: 0 auto; padding-left: 20px; padding-right: 20px; box-sizing: border-box; }
+  .pa-titre { display: flex; align-items: center; gap: 14px; padding-top: 14px; padding-bottom: 12px; transition: padding .3s ease; }
+  .pa-replie .pa-titre { padding-top: 8px; padding-bottom: 8px; }
+  .pa-sous { transition: opacity .25s ease, max-height .3s ease; max-height: 30px; overflow: hidden; }
+  .pa-replie .pa-sous { opacity: 0; max-height: 0; }
+  .pa-outils { display: grid; grid-template-rows: 1fr; transition: grid-template-rows .35s ease, opacity .25s ease; }
+  .pa-outils > div { overflow: hidden; }
+  .pa-replie .pa-outils { grid-template-rows: 0fr; opacity: 0; pointer-events: none; }
+  .pa-barre { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding-bottom: 12px; }
+  .pa-recherche { flex: 1 1 220px; min-width: 180px; position: relative; }
+  .pa-recherche input { width: 100%; box-sizing: border-box; background: ${C.nuit}; border: 1px solid ${C.filet}; border-radius: 999px; color: ${C.blanc}; padding: 9px 14px 9px 36px; font: 14px 'Open Sans', sans-serif; outline: none; }
+  .pa-recherche input:focus { border-color: ${C.teal}; }
+  .pa-recherche svg { position: absolute; left: 12px; top: 50%; transform: translateY(-50%); }
+  .pa-puce { border: 1px solid ${C.filet}; background: transparent; color: ${C.gris}; border-radius: 999px; padding: 7px 13px; font: 600 12px 'Open Sans', sans-serif; letter-spacing: .04em; cursor: pointer; display: inline-flex; align-items: center; gap: 7px; transition: all .15s; white-space: nowrap; }
+  .pa-puce:hover { border-color: ${C.teal}88; color: ${C.blanc}; }
+  .pa-puce.actif { background: ${C.teal}; border-color: ${C.teal}; color: ${C.nuit}; }
+  .pa-puce .pa-rond { width: 9px; height: 9px; border-radius: 50%; display: inline-block; }
+  .pa-icone { border: 1px solid ${C.filet}; background: transparent; color: ${C.gris}; width: 36px; height: 36px; border-radius: 10px; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; }
+  .pa-icone.actif { color: ${C.teal}; border-color: ${C.teal}88; background: ${C.teal}14; }
+  .pa-panneau { display: grid; grid-template-rows: 0fr; transition: grid-template-rows .3s ease; }
+  .pa-panneau.ouvert { grid-template-rows: 1fr; }
+  .pa-panneau > div { overflow: hidden; }
+  .pa-grille { display: grid; gap: 18px; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); }
+  .pa-liste { display: grid; gap: 10px; max-width: 820px; margin: 0 auto; }
+  .pa-carte { cursor: pointer; overflow: hidden; display: flex; flex-direction: column; transition: transform .18s ease, box-shadow .18s ease, border-color .18s; }
+  .pa-carte:hover { transform: translateY(-3px); border-color: ${C.teal}55 !important; box-shadow: 0 16px 34px rgba(0,0,0,.35) !important; }
+  .pa-ligne { cursor: pointer; transition: border-color .15s; }
+  .pa-ligne:hover { border-color: ${C.teal}55 !important; }
+  .pa-attente { background: linear-gradient(90deg, ${C.carteB} 0%, ${C.carteH} 50%, ${C.carteB} 100%); background-size: 200% 100%; animation: paLueur 1.4s ease-in-out infinite; border-radius: 8px; }
+  @keyframes paLueur { 0% { background-position: 100% 0; } 100% { background-position: -100% 0; } }
+  .pa-voile-fiche { position: fixed; inset: 0; z-index: 40; background: rgba(6,14,26,.78); backdrop-filter: blur(4px); display: flex; justify-content: center; align-items: flex-start; overflow-y: auto; padding: 40px 16px; animation: paApparait .2s ease; }
+  @keyframes paApparait { from { opacity: 0; } to { opacity: 1; } }
+  .pa-fiche { width: 100%; max-width: 760px; animation: paMonte .25s ease; }
+  @keyframes paMonte { from { transform: translateY(14px); opacity: 0; } to { transform: none; opacity: 1; } }
+  .pa-form { animation: paMonte .3s ease; }
+  .pa-couleurs { display: flex; gap: 6px; flex-wrap: wrap; }
+  @media (max-width: 640px) {
+    .pa-long { display: none; }
+    .pa-titre h1 { font-size: 19px !important; }
+    .pa-sous { display: none; }
+    .pa-couleurs { flex-wrap: nowrap; overflow-x: auto; max-width: 100%; scrollbar-width: none; flex: 1 1 100%; }
+    .pa-couleurs::-webkit-scrollbar { display: none; }
+    .pa-barre { gap: 8px; }
+    .pa-barre > div:last-child { margin-left: 0 !important; width: 100%; justify-content: flex-end; }
+    .pa-grille { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; }
+    .pa-carte .pa-photo { height: 160px !important; }
+    .pa-carte .pa-notes-carte > span > span:nth-child(n+2) { display: none !important; }
+    .pa-nom-personne { display: none; }
+    .pa-voile-fiche { padding: 0; }
+    .pa-fiche > article { border-radius: 0 !important; min-height: 100vh; }
+    .pa-fiche-corps { flex-direction: column; align-items: center; }
+  }
+`;
+
+function CarteAttente({ grille }) {
+  if (!grille) {
+    return (
+      <div style={{ ...tuile, display: "flex", gap: 12, padding: 12, alignItems: "center" }}>
+        <div className="pa-attente" style={{ width: 46, height: 60 }} />
+        <div style={{ flex: 1 }}>
+          <div className="pa-attente" style={{ height: 12, width: "60%", marginBottom: 8 }} />
+          <div className="pa-attente" style={{ height: 10, width: "40%" }} />
+        </div>
+      </div>
+    );
+  }
+  return (
+    <div style={{ ...tuile, overflow: "hidden" }}>
+      <div className="pa-attente pa-photo" style={{ height: 210, borderRadius: 0 }} />
+      <div style={{ padding: 14 }}>
+        <div className="pa-attente" style={{ height: 12, width: "75%", marginBottom: 9 }} />
+        <div className="pa-attente" style={{ height: 10, width: "50%", marginBottom: 14 }} />
+        <div className="pa-attente" style={{ height: 30, width: "60%" }} />
+      </div>
+    </div>
+  );
+}
+
 /* ============================================================ */
 
 export default function App() {
-  const [ecran, setEcran] = useState("accueil"); // accueil | cave
-  const [prenom, setPrenom] = useState(() => localStorage.getItem("pa:nom") || "");
-  const [associes, setAssocies] = useState([]);
-  const [assocChargement, setAssocChargement] = useState(true);
-  const [saisieLibre, setSaisieLibre] = useState(false);
+  const [ecran, setEcran] = useState("cave"); // cave | catalogue
+  // la personne connectée vient de CARNET (voile d'accès d'index.html)
+  const [personne, setPersonne] = useState(() => (window.PARTAGE_PERSONNE ? window.PARTAGE_PERSONNE.nom : ""));
+  const prenom = personne;
   const [items, setItems] = useState([]);
-  const [chargement, setChargement] = useState(false);
+  const [chargement, setChargement] = useState(true);
   const [erreur, setErreur] = useState("");
   const [tri, setTri] = useState("recents"); // recents | aimes | notes
   const [recherche, setRecherche] = useState("");
   const [filtreCouleur, setFiltreCouleur] = useState("");
   const [filtreRegion, setFiltreRegion] = useState("");
-  const [compact, setCompact] = useState(true);
-  const [deplies, setDeplies] = useState({});
+  const [filtresOuverts, setFiltresOuverts] = useState(false);
+  const [vue, setVue] = useState(() => {
+    try {
+      return localStorage.getItem("pa:vue") || "grille";
+    } catch {
+      return "grille";
+    }
+  }); // grille | liste
+  const [ficheId, setFicheId] = useState(null);
   const [formOuvert, setFormOuvert] = useState(false);
   const [zoom, setZoom] = useState(null);
   const [aimes, setAimes] = useState(() => {
@@ -529,6 +730,8 @@ export default function App() {
   const [editionId, setEditionId] = useState(null);
   const [eNom, setENom] = useState("");
   const [eDetail, setEDetail] = useState("");
+  const [eRegion, setERegion] = useState("");
+  const [eCouleur, setECouleur] = useState("");
   const [aNote, setANote] = useState(0);
   const [aTexte, setATexte] = useState("");
   const [enregistrement, setEnregistrement] = useState(false);
@@ -543,24 +746,38 @@ export default function App() {
   const [fNote, setFNote] = useState(0); // 0 = pas encore notée
   const [fCommentaire, setFCommentaire] = useState("");
   const fichierRef = useRef(null);
-
-  /* ---------- liste des associés (Drive, via le serveur) ---------- */
-
-  async function chargerAssocies() {
-    try {
-      const data = await apiJson("/api/associes");
-      if (Array.isArray(data.associes) && data.associes.length) setAssocies(data.associes);
-    } catch {
-      /* liste indisponible : la saisie libre reste possible */
-    }
-    setAssocChargement(false);
-  }
+  const formRef = useRef(null);
 
   useEffect(() => {
-    chargerAssocies();
+    const ecoute = (e) => setPersonne(e.detail ? e.detail.nom : "");
+    window.addEventListener("partage-acces", ecoute);
+    if (window.PARTAGE_PERSONNE) setPersonne(window.PARTAGE_PERSONNE.nom);
+    return () => window.removeEventListener("partage-acces", ecoute);
   }, []);
 
-  /* ---------- la cave (Postgres, via le serveur) ---------- */
+  useEffect(() => {
+    try {
+      localStorage.setItem("pa:vue", vue);
+    } catch {}
+  }, [vue]);
+
+  // Échap ferme la fiche ou l'agrandissement
+  useEffect(() => {
+    const k = (e) => {
+      if (e.key !== "Escape") return;
+      if (zoom) setZoom(null);
+      else if (ficheId) setFicheId(null);
+    };
+    window.addEventListener("keydown", k);
+    return () => window.removeEventListener("keydown", k);
+  }, [zoom, ficheId]);
+
+  // fiche ouverte : la page derrière ne défile plus
+  useEffect(() => {
+    document.body.style.overflow = ficheId ? "hidden" : "";
+  }, [ficheId]);
+
+  /* ---------- la cave (Postgres, via le serveur) : chargée dès l'ouverture, pendant la connexion ---------- */
 
   async function chargerCave() {
     setChargement(true);
@@ -575,8 +792,20 @@ export default function App() {
   }
 
   useEffect(() => {
-    if (ecran === "cave") chargerCave();
-  }, [ecran]);
+    chargerCave();
+  }, []);
+
+  /* ---------- nouveau rapport : le haut se replie, le formulaire vient sous les yeux ---------- */
+
+  function ouvrirFormulaire() {
+    setFicheId(null);
+    setFiltresOuverts(false);
+    setFormOuvert(true);
+    setTimeout(() => window.scrollTo({ top: 0, behavior: "smooth" }), 30);
+  }
+  function fermerFormulaire() {
+    setFormOuvert(false);
+  }
 
   /* ---------- identification de l'étiquette ---------- */
 
@@ -703,6 +932,7 @@ export default function App() {
 
   async function retirerBouteille(id) {
     if (!window.confirm("Retirer définitivement cette bouteille de la masse ?")) return;
+    setFicheId(null);
     setItems((prev) => prev.filter((x) => x.id !== id));
     try {
       await apiJson("/api/items", {
@@ -719,13 +949,14 @@ export default function App() {
   async function corrigerBouteille(id) {
     if (!eNom.trim()) return;
     setEnregistrement(true);
-    setItems((prev) => prev.map((x) => (x.id === id ? { ...x, nom: eNom.trim(), detail: eDetail.trim() } : x)));
+    const champs = { nom: eNom.trim(), detail: eDetail.trim(), region: eRegion.trim(), couleur: eCouleur };
+    setItems((prev) => prev.map((x) => (x.id === id ? { ...x, ...champs } : x)));
     setEditionId(null);
     try {
       await apiJson("/api/items", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action: "update", id, nom: eNom.trim(), detail: eDetail.trim() }),
+        body: JSON.stringify({ action: "update", id, item: champs, nom: champs.nom, detail: champs.detail }),
       });
     } catch {
       setErreur("La correction n'a pas pu être enregistrée.");
@@ -740,16 +971,22 @@ export default function App() {
     return b.date - a.date;
   });
 
-  const regionsPresentes = [...new Set(items.map((i) => i.region).filter(Boolean))].sort((a, b) =>
-    a.localeCompare(b, "fr")
-  );
+  const regionsPresentes = [...new Set(items.map(regionPropre))].sort((a, b) => {
+    if (a === "Autres régions") return 1;
+    if (b === "Autres régions") return -1;
+    return a.localeCompare(b, "fr");
+  });
 
   const filtrés = triés.filter((it) => {
-    if (filtreCouleur && !(it.couleur || "").toLowerCase().includes(filtreCouleur)) return false;
-    if (filtreRegion && it.region !== filtreRegion) return false;
+    if (filtreCouleur) {
+      const c = ((it.couleur || "") + " " + (couleurDe(it) || [""])[0]).toLowerCase();
+      const cle = filtreCouleur === "efferv" ? "bulles" : filtreCouleur;
+      if (!c.includes(cle) && !(filtreCouleur === "efferv" && c.includes("efferv"))) return false;
+    }
+    if (filtreRegion && regionPropre(it) !== filtreRegion) return false;
     const q = recherche.trim().toLowerCase();
     if (q) {
-      const txt = [it.nom, it.detail, it.region, it.par, (it.sensations || []).join(" ")]
+      const txt = [it.nom, it.detail, it.region, regionPropre(it), it.par, (it.sensations || []).join(" ")]
         .join(" ")
         .toLowerCase();
       if (!txt.includes(q)) return false;
@@ -757,104 +994,8 @@ export default function App() {
     return true;
   });
 
-  /* ---------- écran d'accueil ---------- */
-
-  if (ecran === "accueil") {
-    return (
-      <div
-        style={{
-          ...fondTexture,
-          minHeight: "100vh",
-          display: "flex",
-          flexDirection: "column",
-          alignItems: "center",
-          justifyContent: "center",
-          padding: 24,
-        }}
-      >
-        <div
-          style={{
-            ...tuile,
-            width: 108,
-            height: 108,
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "center",
-            marginBottom: 34,
-          }}
-        >
-          <PictoCave />
-        </div>
-        <h1 style={{ ...fontCaps, color: C.blanc, fontSize: 24, margin: 0, letterSpacing: "0.26em", textAlign: "center" }}>
-          PARTAGE AMIABLE
-        </h1>
-        <p style={{ ...fontSerifIt, color: C.gris, fontSize: 19, margin: "10px 0 40px" }}>
-          D'authentiques bons choix
-        </p>
-        {!saisieLibre ? (
-          <select
-            style={{
-              ...champ,
-              maxWidth: 280,
-              textAlign: "center",
-              marginBottom: 16,
-              appearance: "none",
-              WebkitAppearance: "none",
-              cursor: "pointer",
-            }}
-            value={prenom}
-            onChange={(e) => {
-              if (e.target.value === "__autre__") {
-                setSaisieLibre(true);
-                setPrenom("");
-              } else {
-                setPrenom(e.target.value);
-                localStorage.setItem("pa:nom", e.target.value);
-              }
-            }}
-          >
-            <option value="" disabled>
-              {assocChargement && associes.length === 0 ? "Chargement des associés…" : "À la requête de…"}
-            </option>
-            {associes.map((a) => (
-              <option key={a} value={a}>
-                {a}
-              </option>
-            ))}
-            {prenom && !associes.includes(prenom) && <option value={prenom}>{prenom}</option>}
-            <option value="__autre__">Autre…</option>
-          </select>
-        ) : (
-          <input
-            style={{ ...champ, maxWidth: 280, textAlign: "center", marginBottom: 16 }}
-            placeholder="Votre prénom"
-            autoFocus
-            value={prenom}
-            onChange={(e) => setPrenom(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === "Enter" && prenom.trim()) {
-                localStorage.setItem("pa:nom", prenom.trim());
-                setEcran("cave");
-              }
-            }}
-          />
-        )}
-        <button
-          style={boutonPlein}
-          onClick={() => {
-            localStorage.setItem("pa:nom", prenom.trim());
-            setEcran("cave");
-          }}
-          disabled={!prenom.trim()}
-        >
-          Déclarer un actif à partager
-        </button>
-        <span style={{ ...fontCaps, color: C.grisFonce, fontSize: 9, letterSpacing: "0.3em", marginTop: 60 }}>
-          FIDAL NOTAIRES
-        </span>
-      </div>
-    );
-  }
+  const nbFiltres = (tri !== "recents" ? 1 : 0) + (filtreRegion ? 1 : 0);
+  const fiche = ficheId ? items.find((x) => x.id === ficheId) : null;
 
   /* ---------- catalogue imprimable ---------- */
 
@@ -862,10 +1003,14 @@ export default function App() {
     const NAVY = "#13233A";
     const parRegion = {};
     for (const it of [...items].sort((a, b) => (moyenne(b.avis) || 0) - (moyenne(a.avis) || 0))) {
-      const r = it.region || "Autres";
+      const r = regionPropre(it);
       (parRegion[r] = parRegion[r] || []).push(it);
     }
-    const regions = Object.keys(parRegion).sort((a, b) => a.localeCompare(b, "fr"));
+    const regions = Object.keys(parRegion).sort((a, b) => {
+      if (a === "Autres régions") return 1;
+      if (b === "Autres régions") return -1;
+      return a.localeCompare(b, "fr");
+    });
     return (
       <div style={{ background: "#FFFFFF", color: NAVY, minHeight: "100vh", ...fontBody }}>
         <style>{`
@@ -961,7 +1106,7 @@ export default function App() {
                         <p style={{ fontSize: 12.5, margin: "3px 0", color: NAVY }}>
                           {it.noteGuide && (
                             <strong>
-                              {it.guide ? `${it.guide} · ` : ""}
+                              {it.guide ? `${guideCourt(it.guide)} · ` : ""}
                               {noteGuideSur100(it.noteGuide) !== null ? `${noteGuideSur100(it.noteGuide)}/100` : it.noteGuide}
                             </strong>
                           )}
@@ -1003,301 +1148,676 @@ export default function App() {
     );
   }
 
+  /* ---------- éléments de carte : appelés comme des fonctions (et non <Composant />), pour que la fiche et ses
+     champs ne soient pas recréés à chaque frappe ---------- */
+
+  function Photo({ it, hauteur, className }) {
+    return (
+      <div
+        className={className}
+        style={{
+          height: hauteur,
+          background: it.photoOff ? "#FFFFFF" : C.nuit,
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "center",
+          overflow: "hidden",
+          position: "relative",
+        }}
+      >
+        <img
+          src={srcAffiche(it)}
+          alt={it.nom}
+          loading="lazy"
+          onError={(e) => {
+            if (it.photo && e.currentTarget.src !== it.photo) e.currentTarget.src = it.photo;
+          }}
+          style={{
+            width: "100%",
+            height: "100%",
+            objectFit: it.photoOff ? "contain" : "cover",
+            padding: it.photoOff ? 10 : 0,
+            boxSizing: "border-box",
+          }}
+        />
+      </div>
+    );
+  }
+
+  function Apogee({ it, court }) {
+    const st = statutApogee(it.apogee);
+    if (!it.apogee) return null;
+    return (
+      <span style={{ display: "inline-flex", alignItems: "center", gap: 6, color: LAVANDE, fontSize: 12.5, ...fontBody }}>
+        {st && <SymboleApogee etat={st.etat} />}
+        {court ? (st ? st.label : it.apogee) : `À boire : ${it.apogee}`}
+        {!court && st && <span style={{ color: C.grisFonce, fontStyle: "italic" }}> — {st.label}</span>}
+      </span>
+    );
+  }
+
+  function CarteGrille({ it }) {
+    const { annee, appellation } = infosMillesime(it);
+    const coul = couleurDe(it);
+    return (
+      <article key={it.id} className="pa-carte" style={tuile} onClick={() => setFicheId(it.id)}>
+        <div style={{ position: "relative" }}>
+          {Photo({ it, hauteur: 210, className: "pa-photo" })}
+          {coul && (
+            <span
+              style={{
+                position: "absolute",
+                left: 10,
+                top: 10,
+                ...fontCaps,
+                fontSize: 9,
+                letterSpacing: "0.14em",
+                padding: "4px 9px",
+                borderRadius: 999,
+                background: coul[1],
+                color: "#fff",
+                boxShadow: "0 2px 6px rgba(0,0,0,.3)",
+              }}
+            >
+              {coul[0]}
+            </span>
+          )}
+          <span
+            style={{
+              position: "absolute",
+              right: 10,
+              top: 10,
+              display: "inline-flex",
+              alignItems: "center",
+              gap: 4,
+              padding: "3px 8px",
+              borderRadius: 999,
+              background: "rgba(11,26,44,.78)",
+              color: C.blanc,
+              fontSize: 11.5,
+            }}
+          >
+            <Coeur plein={!!aimes[it.id]} taille={13} /> {it.likes || 0}
+          </span>
+          {annee && (
+            <span
+              style={{
+                position: "absolute",
+                right: 10,
+                bottom: 10,
+                ...fontTitre,
+                fontSize: 18,
+                padding: "2px 10px",
+                borderRadius: 8,
+                background: "rgba(11,26,44,.82)",
+                color: C.blanc,
+              }}
+            >
+              {annee}
+            </span>
+          )}
+        </div>
+        <div style={{ padding: "13px 14px 14px", display: "flex", flexDirection: "column", gap: 7, flex: 1 }}>
+          <h3
+            style={{
+              ...fontTitre,
+              fontSize: 16.5,
+              lineHeight: 1.25,
+              margin: 0,
+              color: C.blanc,
+              display: "-webkit-box",
+              WebkitLineClamp: 2,
+              WebkitBoxOrient: "vertical",
+              overflow: "hidden",
+            }}
+          >
+            {it.nom}
+          </h3>
+          {appellation && (
+            <p style={{ ...fontSerifIt, color: C.gris, fontSize: 13, margin: 0, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+              {appellation}
+            </p>
+          )}
+          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, minHeight: 18 }}>
+            {Apogee({ it, court: true })}
+            {it.prixMoyen && <span style={{ color: C.teal, fontWeight: 700, fontSize: 13, whiteSpace: "nowrap" }}>≈ {it.prixMoyen}</span>}
+          </div>
+          <div className="pa-notes-carte" style={{ marginTop: "auto", paddingTop: 4 }}>
+            <Notes it={it} petite />
+          </div>
+        </div>
+      </article>
+    );
+  }
+
+  function LigneListe({ it }) {
+    const coul = couleurDe(it);
+    return (
+      <article key={it.id} className="pa-ligne" onClick={() => setFicheId(it.id)} style={{ ...tuile, borderRadius: 12 }}>
+        <div style={{ display: "flex", gap: 12, padding: 10, alignItems: "center" }}>
+          <img
+            src={srcAffiche(it)}
+            alt={it.nom}
+            loading="lazy"
+            onError={(e) => {
+              if (it.photo && e.currentTarget.src !== it.photo) e.currentTarget.src = it.photo;
+            }}
+            style={{
+              width: 46,
+              height: 60,
+              objectFit: it.photoOff ? "contain" : "cover",
+              borderRadius: 8,
+              flexShrink: 0,
+              background: it.photoOff ? "#FFFFFF" : C.nuit,
+              padding: it.photoOff ? 2 : 0,
+              boxSizing: "border-box",
+            }}
+          />
+          {coul && <span title={coul[0]} style={{ width: 4, alignSelf: "stretch", borderRadius: 2, background: coul[1], flexShrink: 0 }} />}
+          <div style={{ flex: 1, minWidth: 0 }}>
+            <h3 style={{ ...fontTitre, fontSize: 15, margin: 0, color: C.blanc, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+              {it.nom}
+            </h3>
+            <p style={{ ...fontSerifIt, color: C.gris, fontSize: 12.5, margin: "2px 0 0", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+              {[it.detail, regionPropre(it)].filter(Boolean).join(" · ")}
+            </p>
+          </div>
+          <div style={{ flexShrink: 0 }}>
+            <Notes it={it} petite />
+          </div>
+        </div>
+      </article>
+    );
+  }
+
+  /* ---------- la fiche d'une bouteille (s'ouvre par-dessus la cave) ---------- */
+
+  function Fiche({ it }) {
+    const moy = moyenne(it.avis);
+    const { annee, appellation } = infosMillesime(it);
+    return (
+      <div className="pa-voile-fiche" onClick={() => setFicheId(null)}>
+        <div className="pa-fiche" onClick={(e) => e.stopPropagation()}>
+          <article style={{ ...tuile, overflow: "hidden", background: `linear-gradient(170deg, ${C.carteH} 0%, ${C.nuit} 100%)` }}>
+            <div style={{ display: "flex", justifyContent: "flex-end", padding: "10px 10px 0" }}>
+              <button className="pa-icone" aria-label="Fermer" onClick={() => setFicheId(null)}>
+                <Pictogramme nom="croix" />
+              </button>
+            </div>
+            <div className="pa-fiche-corps" style={{ display: "flex", gap: 22, padding: "0 22px 18px" }}>
+              <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 12, flexShrink: 0 }}>
+                <img
+                  src={srcAffiche(it)}
+                  alt={it.nom}
+                  onError={(e) => {
+                    if (it.photo && e.currentTarget.src !== it.photo) e.currentTarget.src = it.photo;
+                  }}
+                  onClick={(e) => setZoom(e.currentTarget.src)}
+                  style={{
+                    width: 180,
+                    height: 240,
+                    objectFit: it.photoOff ? "contain" : "cover",
+                    borderRadius: 12,
+                    cursor: "zoom-in",
+                    background: it.photoOff ? "#FFFFFF" : C.nuit,
+                    padding: it.photoOff ? 8 : 0,
+                    boxSizing: "border-box",
+                    boxShadow: "0 12px 28px rgba(0,0,0,.35)",
+                  }}
+                />
+                <CarteFrance region={it.region || regionPropre(it)} taille={96} />
+              </div>
+              <div style={{ flex: 1, minWidth: 0 }}>
+                <p style={{ ...fontCaps, color: C.grisFonce, fontSize: 9.5, letterSpacing: "0.2em", margin: "0 0 6px" }}>
+                  {[regionPropre(it), it.couleur].filter(Boolean).join(" · ")}
+                </p>
+                <h2 style={{ ...fontTitre, fontSize: 25, lineHeight: 1.2, margin: "0 0 4px", color: C.blanc }}>{it.nom}</h2>
+                {appellation && <p style={{ ...fontSerifIt, color: C.gris, fontSize: 15, margin: "0 0 8px" }}>{appellation}</p>}
+                {(annee || it.prixMoyen) && (
+                  <div style={{ display: "flex", alignItems: "baseline", gap: 16, margin: "0 0 12px" }}>
+                    {annee && <span style={{ ...fontTitre, color: C.blanc, fontSize: 24 }}>{annee}</span>}
+                    {it.prixMoyen && <span style={{ color: C.teal, fontWeight: 700, fontSize: 16 }}>≈ {it.prixMoyen}</span>}
+                  </div>
+                )}
+                <div style={{ margin: "0 0 14px" }}>
+                  <Notes it={it} />
+                </div>
+                {it.apogee && (
+                  <p style={{ margin: "0 0 10px" }}>
+                    {Apogee({ it })}
+                  </p>
+                )}
+                {it.sensations && it.sensations.length > 0 && (
+                  <div style={{ display: "flex", flexWrap: "wrap", gap: 6, margin: "0 0 10px" }}>
+                    {it.sensations.map((sn) => (
+                      <span key={sn} style={{ fontSize: 11.5, padding: "3px 10px", borderRadius: 999, color: C.teal, border: `1px solid ${C.teal}55` }}>
+                        {sn}
+                      </span>
+                    ))}
+                  </div>
+                )}
+                {it.commentaireGuide && (
+                  <p style={{ ...fontSerifIt, color: C.gris, fontSize: 14, margin: "0 0 10px", borderLeft: `2px solid ${C.teal}55`, paddingLeft: 12 }}>
+                    « {it.commentaireGuide} »{it.guide ? <span style={{ fontStyle: "normal", color: C.grisFonce, fontSize: 12 }}> — {it.guide}</span> : ""}
+                  </p>
+                )}
+                {it.accords && (
+                  <p style={{ color: C.gris, fontSize: 13, margin: "0 0 8px" }}>
+                    <span style={{ ...fontCaps, fontSize: 9, letterSpacing: "0.18em", color: C.grisFonce }}>Accords </span> {it.accords}
+                  </p>
+                )}
+                <p style={{ color: C.grisFonce, fontSize: 11.5, margin: "12px 0 0" }}>
+                  Rapporté par {it.par} · {new Date(it.date).toLocaleDateString("fr-FR")}
+                  {moy !== null && ` · ${(it.avis || []).filter((a) => a.note > 0).length} avis`}
+                </p>
+              </div>
+            </div>
+
+            <div style={{ display: "flex", alignItems: "center", gap: 14, borderTop: `1px solid ${C.filet}`, padding: "12px 22px", flexWrap: "wrap" }}>
+              <button
+                onClick={() => aimer(it.id)}
+                style={{ background: "transparent", border: "none", cursor: aimes[it.id] ? "default" : "pointer", display: "flex", alignItems: "center", gap: 6, color: C.gris, fontSize: 13, padding: 0, ...fontBody }}
+              >
+                <Coeur plein={!!aimes[it.id]} /> {it.likes || 0}
+              </button>
+              {estProprietaire(it) && (
+                <>
+                  <button
+                    onClick={() => {
+                      setEditionId(editionId === it.id ? null : it.id);
+                      setENom(it.nom);
+                      setEDetail(it.detail || "");
+                      setERegion(it.region || regionPropre(it).replace("Autres régions", ""));
+                      setECouleur(it.couleur || "");
+                    }}
+                    style={{ background: "transparent", border: "none", cursor: "pointer", color: C.gris, fontSize: 12.5, padding: 0, textDecoration: "underline", ...fontBody }}
+                  >
+                    Modifier
+                  </button>
+                  <button
+                    onClick={() => retirerBouteille(it.id)}
+                    style={{ background: "transparent", border: "none", cursor: "pointer", color: "#E08A79", fontSize: 12.5, padding: 0, textDecoration: "underline", ...fontBody }}
+                  >
+                    Retirer
+                  </button>
+                </>
+              )}
+              <button
+                style={{ ...boutonLigne, padding: "8px 16px", fontSize: 10.5, marginLeft: "auto" }}
+                onClick={() => {
+                  setAvisOuvert(avisOuvert === it.id ? null : it.id);
+                  setANote(0);
+                  setATexte("");
+                }}
+              >
+                {avisOuvert === it.id ? "Annuler" : "Donner un avis"}
+              </button>
+            </div>
+
+            {/* correction par le rapporteur : nom, appellation, région et couleur */}
+            {editionId === it.id && (
+              <div style={{ borderTop: `1px solid ${C.filet}`, padding: "16px 22px", background: C.nuit + "88" }}>
+                <input style={{ ...champ, marginBottom: 10 }} placeholder="Domaine, cuvée…" value={eNom} onChange={(e) => setENom(e.target.value)} />
+                <input style={{ ...champ, marginBottom: 10 }} placeholder="Appellation · millésime" value={eDetail} onChange={(e) => setEDetail(e.target.value)} />
+                <div style={{ display: "flex", gap: 10, marginBottom: 12, flexWrap: "wrap" }}>
+                  <input
+                    style={{ ...champ, flex: "2 1 200px", width: "auto" }}
+                    placeholder="Région (ex. Champagne, Bordeaux – Médoc)"
+                    list="pa-regions"
+                    value={eRegion}
+                    onChange={(e) => setERegion(e.target.value)}
+                  />
+                  <datalist id="pa-regions">
+                    {regionsPresentes.filter((r) => r !== "Autres régions").map((r) => (
+                      <option key={r} value={r} />
+                    ))}
+                  </datalist>
+                  <select style={{ ...champ, flex: "1 1 120px", width: "auto" }} value={eCouleur} onChange={(e) => setECouleur(e.target.value)}>
+                    <option value="">Couleur…</option>
+                    <option value="rouge">Rouge</option>
+                    <option value="blanc">Blanc</option>
+                    <option value="rosé">Rosé</option>
+                    <option value="effervescent">Effervescent</option>
+                  </select>
+                </div>
+                <button style={{ ...boutonPlein, padding: "9px 18px", fontSize: 12 }} onClick={() => corrigerBouteille(it.id)} disabled={enregistrement || !eNom.trim()}>
+                  Enregistrer la correction
+                </button>
+              </div>
+            )}
+
+            {/* avis existants */}
+            {it.avis && it.avis.length > 0 && (
+              <div style={{ borderTop: `1px solid ${C.filet}`, padding: "14px 22px", display: "grid", gap: 12 }}>
+                {it.avis.map((a, i) => (
+                  <div key={i}>
+                    <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                      <span style={{ ...fontCaps, fontSize: 10, color: C.teal, letterSpacing: "0.16em" }}>{a.par}</span>
+                      {a.note > 0 && <span style={{ color: OCRE, fontWeight: 700, fontSize: 13 }}>{a.note}/10</span>}
+                    </div>
+                    {a.texte && <p style={{ ...fontSerifIt, color: C.gris, fontSize: 14, margin: "4px 0 0" }}>{a.texte}</p>}
+                  </div>
+                ))}
+              </div>
+            )}
+
+            {/* saisie d'un avis */}
+            {avisOuvert === it.id && (
+              <div style={{ borderTop: `1px solid ${C.filet}`, padding: "16px 22px", background: C.nuit + "88" }}>
+                <div style={{ display: "flex", alignItems: "center", gap: 16, marginBottom: 10 }}>
+                  <input
+                    type="range"
+                    min="1"
+                    max="10"
+                    step="1"
+                    value={aNote || 1}
+                    onChange={(e) => setANote(Number(e.target.value))}
+                    style={{ flex: 1, accentColor: C.teal, cursor: "pointer" }}
+                    aria-label="Note de 1 à 10"
+                  />
+                  <span style={{ ...fontCaps, fontSize: 18, letterSpacing: "0.06em", color: aNote > 0 ? OCRE : C.grisFonce, minWidth: 64, textAlign: "right" }}>
+                    {aNote > 0 ? `${aNote}/10` : "—"}
+                  </span>
+                </div>
+                <textarea
+                  style={{ ...champ, minHeight: 64, resize: "vertical", marginBottom: 10 }}
+                  placeholder="Votre commentaire de dégustation…"
+                  value={aTexte}
+                  onChange={(e) => setATexte(e.target.value)}
+                />
+                <button style={{ ...boutonPlein, padding: "9px 18px", fontSize: 12 }} onClick={() => publierAvis(it.id)} disabled={enregistrement || !aTexte.trim() || aNote === 0}>
+                  {enregistrement ? "Publication…" : "Publier l'avis"}
+                </button>
+              </div>
+            )}
+          </article>
+        </div>
+      </div>
+    );
+  }
+
   /* ---------- la cave ---------- */
 
   return (
-    <div style={{ ...fondTexture, minHeight: "100vh", color: C.blanc, ...fontBody }}>
-      <style>{`
-        button:disabled { opacity: .45; cursor: default; }
-        button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-visible { outline: 2px solid ${C.teal}; outline-offset: 2px; }
-      `}</style>
+    <div className="pa" style={{ ...fondTexture, minHeight: "100vh", color: C.blanc, ...fontBody }}>
+      <style>{CSS_CAVE}</style>
 
-      {/* en-tête */}
-      <header style={{ padding: "26px 20px 6px", maxWidth: 680, margin: "0 auto" }}>
-        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
-          <div>
-            <h1 style={{ ...fontCaps, fontSize: 17, margin: 0, letterSpacing: "0.22em" }}>PARTAGE AMIABLE</h1>
-            <p style={{ ...fontSerifIt, color: C.gris, fontSize: 15, margin: "4px 0 0" }}>
-              D'authentiques bons choix
-            </p>
-          </div>
-          <button style={boutonPlein} onClick={() => setFormOuvert((v) => !v)}>
-            {formOuvert ? "Fermer" : "Nouveau rapport"}
-          </button>
-        </div>
-
-        {/* Trier par */}
-        <div style={{ marginTop: 20 }}>
-          <div style={labelBloc}>Trier par</div>
-          <div style={rangeeChoix}>
-            {[
-              ["recents", "Plus récents"],
-              ["aimes", "Plus aimés"],
-              ["notes", "Mieux notés"],
-            ].map(([k, lib]) => (
-              <button key={k} onClick={() => setTri(k)} style={stylePastille(tri === k)}>
-                {lib}
-              </button>
-            ))}
-          </div>
-        </div>
-
-        {/* Filtrer par couleur */}
-        <div style={{ marginTop: 18 }}>
-          <div style={labelBloc}>Filtrer par couleur</div>
-          <div style={rangeeChoix}>
-            {COULEURS.map(([k, lib, bg, fg, lisere, bulles]) => {
-              const active = filtreCouleur === k;
-              return (
-                <button
-                  key={lib}
-                  onClick={() => setFiltreCouleur(k)}
-                  aria-pressed={active}
-                  style={{
-                    ...chipCouleur,
-                    background: bg,
-                    color: fg,
-                    opacity: active ? 1 : 0.5,
-                    transform: active ? "translateY(-1px)" : "none",
-                    boxShadow: ombreChip(active, lisere),
-                  }}
-                >
-                  {bulles && <Bulles />}
-                  <span style={{ position: "relative", zIndex: 1 }}>{lib}</span>
-                </button>
-              );
-            })}
-          </div>
-        </div>
-
-        {/* Filtrer par région */}
-        {regionsPresentes.length > 1 && (
-          <div style={{ marginTop: 18 }}>
-            <div style={labelBloc}>Filtrer par région</div>
-            <div style={rangeeChoix}>
-              <button onClick={() => setFiltreRegion("")} style={stylePastille(filtreRegion === "")}>
-                Toutes
-              </button>
-              {regionsPresentes.map((r) => (
-                <button key={r} onClick={() => setFiltreRegion(r)} style={stylePastille(filtreRegion === r)}>
-                  {r}
-                </button>
-              ))}
+      {/* en-tête collant ; il se replie quand le formulaire « Nouveau rapport » est ouvert */}
+      <header className={"pa-entete" + (formOuvert ? " pa-replie" : "")}>
+        <div className="pa-largeur">
+          <div className="pa-titre">
+            <PictoCave taille={formOuvert ? 30 : 38} />
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <h1 style={{ ...fontTitre, fontSize: formOuvert ? 19 : 23, margin: 0, letterSpacing: "0.05em", transition: "font-size .3s" }}>
+                Partage Amiable
+              </h1>
+              <p className="pa-sous" style={{ ...fontSerifIt, color: C.gris, fontSize: 13.5, margin: "1px 0 0" }}>
+                D'authentiques bons choix · {items.length} bouteille{items.length > 1 ? "s" : ""} en partage
+              </p>
             </div>
+            {prenom && (
+              <span className="pa-nom-personne" style={{ color: C.gris, fontSize: 12.5, marginRight: 4 }} title="Connecté par CARNET">
+                {prenom}
+              </span>
+            )}
+            {formOuvert ? (
+              <button style={{ ...boutonLigne, display: "inline-flex", alignItems: "center", gap: 6 }} onClick={fermerFormulaire}>
+                <Pictogramme nom="croix" taille={14} /> Fermer
+              </button>
+            ) : (
+              <button style={{ ...boutonPlein, display: "inline-flex", alignItems: "center", gap: 8 }} onClick={ouvrirFormulaire}>
+                <Pictogramme nom="appareil" taille={16} /> <span className="pa-long">Nouveau </span>rapport
+              </button>
+            )}
           </div>
-        )}
 
-        {/* Type de vue */}
-        <div style={{ marginTop: 18 }}>
-          <div style={labelBloc}>Type de vue</div>
-          <div style={rangeeChoix}>
-            <button onClick={() => setCompact(true)} style={stylePastille(compact)}>
-              Compacte
-            </button>
-            <button onClick={() => setCompact(false)} style={stylePastille(!compact)}>
-              Détaillée
-            </button>
-            <button onClick={() => setEcran("catalogue")} style={stylePastille(false)}>
-              Catalogue
-            </button>
+          {/* barre unique : recherche, couleurs, filtres, vue */}
+          <div className="pa-outils">
+            <div>
+              <div className="pa-barre">
+                <label className="pa-recherche">
+                  <Pictogramme nom="loupe" taille={16} couleur={C.grisFonce} />
+                  <input
+                    type="search"
+                    placeholder="Rechercher un vin, une appellation, un associé…"
+                    value={recherche}
+                    onChange={(e) => setRecherche(e.target.value)}
+                    aria-label="Rechercher"
+                  />
+                </label>
+                <div className="pa-couleurs">
+                  {COULEURS.map(([k, lib, bg]) => (
+                    <button key={lib} className={"pa-puce" + (filtreCouleur === k ? " actif" : "")} onClick={() => setFiltreCouleur(k)} aria-pressed={filtreCouleur === k}>
+                      {k && <span className="pa-rond" style={{ background: k === "efferv" ? "transparent" : bg, border: k === "efferv" ? "1.5px solid #CFE3F5" : "none" }} />}
+                      {lib}
+                    </button>
+                  ))}
+                </div>
+                <div style={{ display: "flex", gap: 6, marginLeft: "auto" }}>
+                  <button className={"pa-puce" + (filtresOuverts || nbFiltres ? " actif" : "")} onClick={() => setFiltresOuverts((v) => !v)} aria-expanded={filtresOuverts}>
+                    <Pictogramme nom="filtres" taille={14} /> Filtres{nbFiltres ? ` · ${nbFiltres}` : ""}
+                  </button>
+                  <button className={"pa-icone" + (vue === "grille" ? " actif" : "")} title="Vue en grille" aria-label="Vue en grille" onClick={() => setVue("grille")}>
+                    <Pictogramme nom="grille" taille={16} />
+                  </button>
+                  <button className={"pa-icone" + (vue === "liste" ? " actif" : "")} title="Vue en liste" aria-label="Vue en liste" onClick={() => setVue("liste")}>
+                    <Pictogramme nom="liste" taille={16} />
+                  </button>
+                  <button className="pa-icone" title="Catalogue imprimable" aria-label="Catalogue imprimable" onClick={() => setEcran("catalogue")}>
+                    <Pictogramme nom="livre" taille={16} />
+                  </button>
+                </div>
+              </div>
+
+              {/* panneau déplié par « Filtres » : tri et région */}
+              <div className={"pa-panneau" + (filtresOuverts ? " ouvert" : "")}>
+                <div>
+                  <div style={{ display: "flex", gap: 28, flexWrap: "wrap", padding: "2px 0 14px" }}>
+                    <div>
+                      <div style={{ ...labelBloc, fontSize: 9.5, margin: "0 0 8px" }}>Trier par</div>
+                      <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+                        {[
+                          ["recents", "Plus récents"],
+                          ["aimes", "Plus aimés"],
+                          ["notes", "Mieux notés"],
+                        ].map(([k, lib]) => (
+                          <button key={k} className={"pa-puce" + (tri === k ? " actif" : "")} onClick={() => setTri(k)}>
+                            {lib}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                    {regionsPresentes.length > 1 && (
+                      <div style={{ flex: 1, minWidth: 260 }}>
+                        <div style={{ ...labelBloc, fontSize: 9.5, margin: "0 0 8px" }}>Région</div>
+                        <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+                          <button className={"pa-puce" + (filtreRegion === "" ? " actif" : "")} onClick={() => setFiltreRegion("")}>
+                            Toutes
+                          </button>
+                          {regionsPresentes.map((r) => (
+                            <button key={r} className={"pa-puce" + (filtreRegion === r ? " actif" : "")} onClick={() => setFiltreRegion(r)}>
+                              {r}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              </div>
+            </div>
           </div>
         </div>
       </header>
 
       {/* formulaire : nouveau rapport */}
       {formOuvert && (
-        <section style={{ ...tuile, maxWidth: 640, margin: "18px auto 0", padding: 22, marginLeft: "auto", marginRight: "auto" }}>
-          <h2 style={{ ...fontCaps, fontSize: 12, color: C.teal, margin: "0 0 16px", letterSpacing: "0.24em" }}>
-            Rapport à la masse
-          </h2>
-          <input
-            ref={fichierRef}
-            type="file"
-            accept="image/*"
-            capture="environment"
-            style={{ display: "none" }}
-            onChange={async (e) => {
-              const f = e.target.files?.[0];
-              if (!f) return;
-              try {
-                const img = await compresserImage(f);
-                setFPhoto(img);
-                analyserEtiquette(img);
-              } catch {
-                setErreur("La photo n'a pas pu être lue.");
-              }
-              e.target.value = "";
-            }}
-          />
-
-          {/* 1 — La photo, toujours visible */}
-          <div
-            onClick={() => fichierRef.current?.click()}
-            style={{
-              border: fPhoto ? `1px solid ${C.filet}` : `1.5px dashed ${C.filet}`,
-              borderRadius: 14,
-              height: fPhoto ? "auto" : 150,
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "center",
-              cursor: "pointer",
-              overflow: "hidden",
-              background: C.nuit,
-            }}
-          >
-            {fPhoto ? (
-              <img src={fPhoto} alt="Étiquette" style={{ width: "100%", display: "block", maxHeight: 360, objectFit: "contain" }} />
-            ) : (
-              <span style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 8 }}>
-                <PictoBouteille taille={30} />
-                <span style={{ ...fontCaps, fontSize: 10, color: C.gris, letterSpacing: "0.2em" }}>
-                  Photographier l'étiquette
-                </span>
-              </span>
-            )}
-          </div>
-          {fPhoto && (
-            <p style={{ ...fontSerifIt, color: C.grisFonce, fontSize: 12.5, margin: "6px 0 0", textAlign: "center" }}>
-              Touchez la photo pour la reprendre
+        <div className="pa-largeur">
+          <section ref={formRef} className="pa-form" style={{ ...tuile, maxWidth: 640, margin: "20px auto 0", padding: 22 }}>
+            <h2 style={{ ...fontTitre, fontSize: 20, color: C.blanc, margin: "0 0 4px" }}>Rapport à la masse</h2>
+            <p style={{ ...fontSerifIt, color: C.gris, fontSize: 13.5, margin: "0 0 16px" }}>
+              Photographiez l'étiquette : le vin est identifié pour vous.
             </p>
-          )}
+            <input
+              ref={fichierRef}
+              type="file"
+              accept="image/*"
+              capture="environment"
+              style={{ display: "none" }}
+              onChange={async (e) => {
+                const f = e.target.files?.[0];
+                if (!f) return;
+                try {
+                  const img = await compresserImage(f);
+                  setFPhoto(img);
+                  analyserEtiquette(img);
+                } catch {
+                  setErreur("La photo n'a pas pu être lue.");
+                }
+                e.target.value = "";
+              }}
+            />
 
-          {fPhoto && (
-            <div style={{ marginTop: 16 }}>
-              {/* 2 — Les précisions, pré-remplies par la lecture de l'étiquette */}
-              {analyse ? (
-                <p style={{ ...fontSerifIt, color: C.teal, fontSize: 14, margin: "0 0 12px" }}>
-                  Lecture de l'étiquette et identification du vin…
-                </p>
+            {/* 1 — La photo, toujours visible */}
+            <div
+              onClick={() => fichierRef.current?.click()}
+              style={{
+                border: fPhoto ? `1px solid ${C.filet}` : `1.5px dashed ${C.teal}66`,
+                borderRadius: 14,
+                height: fPhoto ? "auto" : 180,
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "center",
+                cursor: "pointer",
+                overflow: "hidden",
+                background: C.nuit,
+              }}
+            >
+              {fPhoto ? (
+                <img src={fPhoto} alt="Étiquette" style={{ width: "100%", display: "block", maxHeight: 360, objectFit: "contain" }} />
               ) : (
-                fInfos &&
-                (fInfos.nom || fInfos.appellation) && (
-                  <p style={{ ...fontSerifIt, color: C.gris, fontSize: 13.5, margin: "0 0 12px" }}>
-                    Identifié{fInfos.confiance === "basse" ? " (à vérifier)" : ""}
-                    {[
-                      fInfos.region,
-                      fInfos.couleur,
-                      fInfos.noteGuide ? `${fInfos.guide || "guide"} ${fInfos.noteGuide}` : "",
-                      fInfos.prixMoyen ? `≈ ${fInfos.prixMoyen}` : "",
-                    ].filter(Boolean).length > 0
-                      ? " : " +
-                        [
+                <span style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 10 }}>
+                  <Pictogramme nom="appareil" taille={34} couleur={C.teal} />
+                  <span style={{ ...fontCaps, fontSize: 10.5, color: C.teal, letterSpacing: "0.2em" }}>Photographier l'étiquette</span>
+                </span>
+              )}
+            </div>
+            {fPhoto && (
+              <p style={{ ...fontSerifIt, color: C.grisFonce, fontSize: 12.5, margin: "6px 0 0", textAlign: "center" }}>
+                Touchez la photo pour la reprendre
+              </p>
+            )}
+
+            {fPhoto && (
+              <div style={{ marginTop: 16 }}>
+                {/* 2 — Les précisions, pré-remplies par la lecture de l'étiquette */}
+                {analyse ? (
+                  <p style={{ ...fontSerifIt, color: C.teal, fontSize: 14, margin: "0 0 12px" }}>
+                    Lecture de l'étiquette et identification du vin…
+                  </p>
+                ) : (
+                  fInfos &&
+                  (fInfos.nom || fInfos.appellation) && (
+                    <p style={{ ...fontSerifIt, color: C.gris, fontSize: 13.5, margin: "0 0 12px" }}>
+                      Identifié{fInfos.confiance === "basse" ? " (à vérifier)" : ""}
+                      {(() => {
+                        const l = [
                           fInfos.region,
                           fInfos.couleur,
-                          fInfos.noteGuide ? `${fInfos.guide || "guide"} ${fInfos.noteGuide}` : "",
+                          fInfos.noteGuide ? `${guideCourt(fInfos.guide)} ${fInfos.noteGuide}` : "",
                           fInfos.prixMoyen ? `≈ ${fInfos.prixMoyen}` : "",
-                        ]
-                          .filter(Boolean)
-                          .join(" · ")
-                      : ""}{" "}
-                    — corrigez si besoin.
-                  </p>
-                )
-              )}
-              <input
-                style={{ ...champ, marginBottom: 10 }}
-                placeholder="Domaine, cuvée…"
-                value={fNom}
-                onChange={(e) => setFNom(e.target.value)}
-              />
-              <input
-                style={{ ...champ, marginBottom: 18 }}
-                placeholder="Appellation · millésime"
-                value={fDetail}
-                onChange={(e) => setFDetail(e.target.value)}
-              />
+                        ].filter(Boolean);
+                        return l.length ? " : " + l.join(" · ") : "";
+                      })()}{" "}
+                      — corrigez si besoin.
+                    </p>
+                  )
+                )}
+                <input style={{ ...champ, marginBottom: 10 }} placeholder="Domaine, cuvée…" value={fNom} onChange={(e) => setFNom(e.target.value)} />
+                <input style={{ ...champ, marginBottom: 18 }} placeholder="Appellation · millésime" value={fDetail} onChange={(e) => setFDetail(e.target.value)} />
 
-              {/* 3 — Sensations : une ou deux parmi les 9 du type de vin */}
-              <h3 style={{ ...fontCaps, fontSize: 10, color: C.teal, letterSpacing: "0.22em", margin: "0 0 10px" }}>
-                Sensations <span style={{ color: C.grisFonce }}>· une ou deux</span>
-              </h3>
-              <div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginBottom: 20 }}>
-                {sensationsPour(fInfos?.couleur).map((sn) => {
-                  const actif = fSensations.includes(sn);
-                  return (
-                    <button
-                      key={sn}
-                      onClick={() =>
-                        setFSensations((prev) => {
-                          if (prev.includes(sn)) return prev.filter((x) => x !== sn);
-                          if (prev.length < 2) return [...prev, sn];
-                          return [prev[1], sn];
-                        })
-                      }
-                      style={{
-                        ...fontBody,
-                        fontSize: 13,
-                        padding: "7px 14px",
-                        borderRadius: 999,
-                        cursor: "pointer",
-                        background: actif ? C.teal : "transparent",
-                        color: actif ? C.nuit : C.gris,
-                        border: `1px solid ${actif ? C.teal : C.filet}`,
-                        fontWeight: actif ? 700 : 400,
-                      }}
-                    >
-                      {sn}
-                    </button>
-                  );
-                })}
-              </div>
+                {/* 3 — Sensations : une ou deux parmi les 9 du type de vin */}
+                <h3 style={{ ...fontCaps, fontSize: 10, color: C.teal, letterSpacing: "0.22em", margin: "0 0 10px" }}>
+                  Sensations <span style={{ color: C.grisFonce }}>· une ou deux</span>
+                </h3>
+                <div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginBottom: 20 }}>
+                  {sensationsPour(fInfos?.couleur).map((sn) => {
+                    const actif = fSensations.includes(sn);
+                    return (
+                      <button
+                        key={sn}
+                        className={"pa-puce" + (actif ? " actif" : "")}
+                        onClick={() =>
+                          setFSensations((prev) => {
+                            if (prev.includes(sn)) return prev.filter((x) => x !== sn);
+                            if (prev.length < 2) return [...prev, sn];
+                            return [prev[1], sn];
+                          })
+                        }
+                      >
+                        {sn}
+                      </button>
+                    );
+                  })}
+                </div>
 
-              {/* 4 — La note */}
-              <h3 style={{ ...fontCaps, fontSize: 10, color: C.teal, letterSpacing: "0.22em", margin: "0 0 10px" }}>
-                Votre note
-              </h3>
-              <div style={{ display: "flex", alignItems: "center", gap: 16, marginBottom: 20 }}>
-                <input
-                  type="range"
-                  min="1"
-                  max="10"
-                  step="1"
-                  value={fNote || 1}
-                  onChange={(e) => setFNote(Number(e.target.value))}
-                  style={{ flex: 1, accentColor: C.teal, cursor: "pointer" }}
-                  aria-label="Note de 1 à 10"
+                {/* 4 — La note */}
+                <h3 style={{ ...fontCaps, fontSize: 10, color: C.teal, letterSpacing: "0.22em", margin: "0 0 10px" }}>Votre note</h3>
+                <div style={{ display: "flex", alignItems: "center", gap: 16, marginBottom: 20 }}>
+                  <input
+                    type="range"
+                    min="1"
+                    max="10"
+                    step="1"
+                    value={fNote || 1}
+                    onChange={(e) => setFNote(Number(e.target.value))}
+                    style={{ flex: 1, accentColor: C.teal, cursor: "pointer" }}
+                    aria-label="Note de 1 à 10"
+                  />
+                  <span style={{ ...fontCaps, fontSize: 20, letterSpacing: "0.06em", color: fNote > 0 ? OCRE : C.grisFonce, minWidth: 74, textAlign: "right" }}>
+                    {fNote > 0 ? `${fNote}/10` : "—"}
+                  </span>
+                </div>
+
+                {/* 5 — Complément éventuel */}
+                <textarea
+                  style={{ ...champ, minHeight: 70, resize: "vertical", marginBottom: 18 }}
+                  placeholder="Un mot sur ce vin… (facultatif)"
+                  value={fCommentaire}
+                  onChange={(e) => setFCommentaire(e.target.value)}
                 />
-                <span
-                  style={{
-                    ...fontCaps,
-                    fontSize: 20,
-                    letterSpacing: "0.06em",
-                    color: fNote > 0 ? OCRE : C.grisFonce,
-                    minWidth: 74,
-                    textAlign: "right",
-                  }}
-                >
-                  {fNote > 0 ? `${fNote}/10` : "—"}
-                </span>
+
+                {/* 6 — Partage */}
+                <button style={{ ...boutonPlein, width: "100%" }} onClick={publierBouteille} disabled={enregistrement || !fNom.trim()}>
+                  {enregistrement ? "Partage en cours…" : `Partager${prenom ? " au nom de " + prenom : ""}`}
+                </button>
               </div>
-
-              {/* 5 — Complément éventuel */}
-              <textarea
-                style={{ ...champ, minHeight: 70, resize: "vertical", marginBottom: 18 }}
-                placeholder="Un mot sur ce vin… (facultatif)"
-                value={fCommentaire}
-                onChange={(e) => setFCommentaire(e.target.value)}
-              />
-
-              {/* 6 — Partage */}
-              <button style={{ ...boutonPlein, width: "100%" }} onClick={publierBouteille} disabled={enregistrement || !fNom.trim()}>
-                {enregistrement ? "Partage en cours…" : "Partager"}
-              </button>
-            </div>
-          )}
-        </section>
+            )}
+          </section>
+        </div>
       )}
 
       {erreur && (
-        <p style={{ maxWidth: 640, margin: "14px auto 0", color: OCRE, fontSize: 13, padding: "0 20px" }}>{erreur}</p>
+        <div className="pa-largeur">
+          <p style={{ margin: "14px auto 0", color: OCRE, fontSize: 13, textAlign: "center" }}>
+            {erreur}{" "}
+            <button onClick={chargerCave} style={{ background: "transparent", border: "none", color: C.teal, textDecoration: "underline", cursor: "pointer", font: "inherit" }}>
+              Réessayer
+            </button>
+          </p>
+        </div>
       )}
 
-      {/* flux */}
-      <main style={{ maxWidth: 680, margin: "0 auto", padding: "22px 20px 40px", display: "grid", gap: 18 }}>
+      {/* la cave */}
+      <main className="pa-largeur" style={{ paddingTop: 22, paddingBottom: 40 }}>
         {chargement ? (
-          <p style={{ ...fontSerifIt, color: C.gris, textAlign: "center", fontSize: 16 }}>Ouverture de la cave…</p>
+          <div className={vue === "grille" ? "pa-grille" : "pa-liste"} aria-label="Ouverture de la cave…">
+            {Array.from({ length: vue === "grille" ? 8 : 6 }).map((_, i) => (
+              <CarteAttente key={i} grille={vue === "grille"} />
+            ))}
+          </div>
         ) : filtrés.length === 0 ? (
-          <div style={{ ...tuile, padding: "50px 20px", textAlign: "center" }}>
+          <div style={{ ...tuile, padding: "50px 20px", textAlign: "center", maxWidth: 640, margin: "0 auto" }}>
             <PictoCave taille={52} couleur={C.tealDim} />
             {items.length === 0 ? (
               <>
@@ -1311,403 +1831,18 @@ export default function App() {
               </>
             )}
           </div>
+        ) : vue === "grille" ? (
+          <div className="pa-grille">
+            {filtrés.map((it) => CarteGrille({ it }))}
+          </div>
         ) : (
-          filtrés.map((it) => {
-            const moy = moyenne(it.avis);
-
-            // Mode compact : carte repliée, un clic pour déplier
-            if (compact && !deplies[it.id]) {
-              return (
-                <article
-                  key={it.id}
-                  onClick={() => setDeplies((d) => ({ ...d, [it.id]: true }))}
-                  style={{ ...tuile, overflow: "hidden", cursor: "pointer" }}
-                >
-                  <div style={{ display: "flex", gap: 12, padding: 12, alignItems: "center" }}>
-                    <img
-                      src={srcAffiche(it)}
-                      alt={it.nom}
-                      onError={(e) => {
-                        if (it.photo && e.currentTarget.src !== it.photo) e.currentTarget.src = it.photo;
-                      }}
-                      style={{
-                        width: 46,
-                        height: 60,
-                        objectFit: it.photoOff ? "contain" : "cover",
-                        borderRadius: 8,
-                        border: `1px solid ${C.filet}`,
-                        flexShrink: 0,
-                        background: it.photoOff ? "#FFFFFF" : C.nuit,
-                        padding: it.photoOff ? 2 : 0,
-                        boxSizing: "border-box",
-                      }}
-                    />
-                    <div style={{ flex: 1, minWidth: 0 }}>
-                      <h3
-                        style={{
-                          ...fontCaps,
-                          fontSize: 12,
-                          letterSpacing: "0.12em",
-                          margin: 0,
-                          color: C.blanc,
-                          whiteSpace: "nowrap",
-                          overflow: "hidden",
-                          textOverflow: "ellipsis",
-                        }}
-                      >
-                        {it.nom}
-                      </h3>
-                      {it.detail && (
-                        <p style={{ ...fontSerifIt, color: C.gris, fontSize: 13, margin: "2px 0 0" }}>{it.detail}</p>
-                      )}
-                    </div>
-                    <div style={{ textAlign: "right", flexShrink: 0 }}>
-                      {it.noteGuide && (
-                        <div style={{ ...fontBody, fontSize: 11, fontWeight: 700, color: OCRE }}>
-                          {it.guide ? `${it.guide} ` : ""}
-                          {noteGuideSur100(it.noteGuide) !== null ? `${noteGuideSur100(it.noteGuide)}/100` : it.noteGuide}
-                        </div>
-                      )}
-                      {moy !== null && (
-                        <div style={{ ...fontBody, color: OCRE, fontWeight: 700, fontSize: 11 }}>
-                          FIDAL {Math.round(moy * 10)}/100
-                        </div>
-                      )}
-                    </div>
-                  </div>
-                </article>
-              );
-            }
-
-            return (
-              <article key={it.id} style={{ ...tuile, overflow: "hidden" }}>
-                <div style={{ display: "flex", gap: 16, padding: 16 }}>
-                  <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 8, flexShrink: 0 }}>
-                    <img
-                      src={srcAffiche(it)}
-                      alt={it.nom}
-                      onError={(e) => {
-                        if (it.photo && e.currentTarget.src !== it.photo) e.currentTarget.src = it.photo;
-                      }}
-                      onClick={(e) => setZoom(e.currentTarget.src)}
-                      style={{
-                        width: 96,
-                        height: 128,
-                        objectFit: it.photoOff ? "contain" : "cover",
-                        borderRadius: 12,
-                        border: `1px solid ${C.filet}`,
-                        cursor: "zoom-in",
-                        background: it.photoOff ? "#FFFFFF" : C.nuit,
-                        padding: it.photoOff ? 4 : 0,
-                        boxSizing: "border-box",
-                      }}
-                    />
-                    <CarteFrance region={it.region} taille={84} />
-                  </div>
-                  <div style={{ flex: 1, minWidth: 0 }}>
-                    <h3
-                      onClick={compact ? () => setDeplies((d) => ({ ...d, [it.id]: false })) : undefined}
-                      style={{
-                        ...fontCaps,
-                        fontSize: 14,
-                        letterSpacing: "0.14em",
-                        margin: "2px 0 2px",
-                        color: C.blanc,
-                        cursor: compact ? "pointer" : "default",
-                      }}
-                    >
-                      {it.nom}
-                    </h3>
-                    {(() => {
-                      const { annee, appellation } = infosMillesime(it);
-                      return (
-                        <>
-                          {appellation && (
-                            <p style={{ ...fontSerifIt, color: C.gris, fontSize: 14, margin: "0 0 4px" }}>{appellation}</p>
-                          )}
-                          {(annee || it.prixMoyen) && (
-                            <div style={{ display: "flex", alignItems: "baseline", gap: 14, margin: "0 0 6px" }}>
-                              {annee && (
-                                <span style={{ ...fontCaps, color: C.blanc, fontSize: 19, letterSpacing: "0.1em" }}>
-                                  {annee}
-                                </span>
-                              )}
-                              {it.prixMoyen && (
-                                <span style={{ ...fontBody, color: C.teal, fontWeight: 700, fontSize: 16 }}>
-                                  ≈ {it.prixMoyen}
-                                </span>
-                              )}
-                            </div>
-                          )}
-                        </>
-                      );
-                    })()}
-                    {(it.region || it.couleur) && (
-                      <p style={{ ...fontCaps, color: C.grisFonce, fontSize: 9, letterSpacing: "0.2em", margin: "0 0 6px" }}>
-                        {[it.region, it.couleur].filter(Boolean).join(" · ")}
-                      </p>
-                    )}
-                    {it.sensations && it.sensations.length > 0 && (
-                      <div style={{ display: "flex", flexWrap: "wrap", gap: 6, margin: "0 0 8px" }}>
-                        {it.sensations.map((sn) => (
-                          <span
-                            key={sn}
-                            style={{
-                              ...fontBody,
-                              fontSize: 11,
-                              padding: "3px 10px",
-                              borderRadius: 999,
-                              color: C.teal,
-                              border: `1px solid ${C.teal}55`,
-                            }}
-                          >
-                            {sn}
-                          </span>
-                        ))}
-                      </div>
-                    )}
-                    {it.commentaireGuide && (
-                      <p style={{ ...fontSerifIt, color: C.gris, fontSize: 13.5, margin: "0 0 8px" }}>
-                        « {it.commentaireGuide} »{it.guide ? ` — ${it.guide}` : ""}
-                      </p>
-                    )}
-                    {it.accords && (
-                      <p style={{ ...fontSerifIt, color: C.grisFonce, fontSize: 13, margin: "0 0 6px" }}>
-                        Accords : {it.accords}
-                      </p>
-                    )}
-                    {it.apogee &&
-                      (() => {
-                        const st = statutApogee(it.apogee);
-                        return (
-                          <p
-                            style={{
-                              display: "flex",
-                              alignItems: "center",
-                              gap: 7,
-                              color: LAVANDE,
-                              fontSize: 13,
-                              margin: "0 0 8px",
-                              ...fontBody,
-                            }}
-                          >
-                            {st && <SymboleApogee etat={st.etat} />}
-                            <span>
-                              À boire : {it.apogee}
-                              {st && (
-                                <span style={{ color: C.grisFonce, fontStyle: "italic" }}> — {st.label}</span>
-                              )}
-                            </span>
-                          </p>
-                        );
-                      })()}
-                    <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
-                      {(() => {
-                        const nGuide = noteGuideSur100(it.noteGuide);
-                        const pastille = {
-                          ...fontBody,
-                          fontSize: 12.5,
-                          fontWeight: 700,
-                          padding: "5px 13px",
-                          borderRadius: 999,
-                          color: OCRE,
-                          border: `1px solid ${OCRE}66`,
-                          whiteSpace: "nowrap",
-                        };
-                        return (
-                          <>
-                            {it.noteGuide && (
-                              <span style={pastille}>
-                                {it.guide || "Guide"} · {nGuide !== null ? `${nGuide}/100` : it.noteGuide}
-                              </span>
-                            )}
-                            {moy !== null ? (
-                              <>
-                                <span style={pastille}>FIDAL Notaires · {Math.round(moy * 10)}/100</span>
-                                <span style={{ color: C.grisFonce, fontSize: 11 }}>
-                                  ({it.avis.filter((a) => a.note > 0).length} avis)
-                                </span>
-                              </>
-                            ) : (
-                              <span style={{ color: C.grisFonce, fontSize: 12 }}>Pas encore d'avis</span>
-                            )}
-                          </>
-                        );
-                      })()}
-                    </div>
-                    <p style={{ color: C.grisFonce, fontSize: 11, margin: "10px 0 0" }}>
-                      Par {it.par} · {new Date(it.date).toLocaleDateString("fr-FR")}
-                    </p>
-                  </div>
-                </div>
-
-                <div
-                  style={{
-                    display: "flex",
-                    alignItems: "center",
-                    gap: 14,
-                    borderTop: `1px solid ${C.filet}`,
-                    padding: "10px 16px",
-                  }}
-                >
-                  <button
-                    onClick={() => aimer(it.id)}
-                    style={{
-                      background: "transparent",
-                      border: "none",
-                      cursor: aimes[it.id] ? "default" : "pointer",
-                      display: "flex",
-                      alignItems: "center",
-                      gap: 6,
-                      color: C.gris,
-                      fontSize: 13,
-                      padding: 0,
-                      ...fontBody,
-                    }}
-                  >
-                    <Coeur plein={!!aimes[it.id]} /> {it.likes || 0}
-                  </button>
-                  {estProprietaire(it) && (
-                    <>
-                      <button
-                        onClick={() => {
-                          setEditionId(editionId === it.id ? null : it.id);
-                          setENom(it.nom);
-                          setEDetail(it.detail || "");
-                        }}
-                        style={{
-                          background: "transparent",
-                          border: "none",
-                          cursor: "pointer",
-                          color: C.grisFonce,
-                          fontSize: 12,
-                          padding: 0,
-                          textDecoration: "underline",
-                          ...fontBody,
-                        }}
-                      >
-                        Modifier
-                      </button>
-                      <button
-                        onClick={() => retirerBouteille(it.id)}
-                        style={{
-                          background: "transparent",
-                          border: "none",
-                          cursor: "pointer",
-                          color: "#C97A6B",
-                          fontSize: 12,
-                          padding: 0,
-                          textDecoration: "underline",
-                          ...fontBody,
-                        }}
-                      >
-                        Retirer
-                      </button>
-                    </>
-                  )}
-                  <button
-                    style={{ ...boutonLigne, padding: "7px 14px", fontSize: 10, marginLeft: "auto" }}
-                    onClick={() => {
-                      setAvisOuvert(avisOuvert === it.id ? null : it.id);
-                      setANote(0);
-                      setATexte("");
-                    }}
-                  >
-                    {avisOuvert === it.id ? "Annuler" : "Donner un avis"}
-                  </button>
-                </div>
-
-                {/* correction par le rapporteur */}
-                {editionId === it.id && (
-                  <div style={{ borderTop: `1px solid ${C.filet}`, padding: 16, background: C.nuit + "66" }}>
-                    <input
-                      style={{ ...champ, marginBottom: 10 }}
-                      placeholder="Domaine, cuvée…"
-                      value={eNom}
-                      onChange={(e) => setENom(e.target.value)}
-                    />
-                    <input
-                      style={{ ...champ, marginBottom: 12 }}
-                      placeholder="Appellation · millésime"
-                      value={eDetail}
-                      onChange={(e) => setEDetail(e.target.value)}
-                    />
-                    <button
-                      style={{ ...boutonPlein, padding: "9px 18px", fontSize: 12 }}
-                      onClick={() => corrigerBouteille(it.id)}
-                      disabled={enregistrement || !eNom.trim()}
-                    >
-                      Enregistrer la correction
-                    </button>
-                  </div>
-                )}
-
-                {/* avis existants */}
-                {it.avis && it.avis.length > 0 && (
-                  <div style={{ borderTop: `1px solid ${C.filet}`, padding: "12px 16px", display: "grid", gap: 10 }}>
-                    {it.avis.map((a, i) => (
-                      <div key={i}>
-                        <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                          <span style={{ ...fontCaps, fontSize: 10, color: C.teal, letterSpacing: "0.16em" }}>{a.par}</span>
-                          {a.note > 0 && (
-                            <span style={{ color: OCRE, fontWeight: 700, fontSize: 13 }}>{a.note}/10</span>
-                          )}
-                        </div>
-                        {a.texte && (
-                          <p style={{ ...fontSerifIt, color: C.gris, fontSize: 14, margin: "4px 0 0" }}>{a.texte}</p>
-                        )}
-                      </div>
-                    ))}
-                  </div>
-                )}
-
-                {/* saisie d'un avis */}
-                {avisOuvert === it.id && (
-                  <div style={{ borderTop: `1px solid ${C.filet}`, padding: 16, background: C.nuit + "66" }}>
-                    <div style={{ display: "flex", alignItems: "center", gap: 16, marginBottom: 10 }}>
-                      <input
-                        type="range"
-                        min="1"
-                        max="10"
-                        step="1"
-                        value={aNote || 1}
-                        onChange={(e) => setANote(Number(e.target.value))}
-                        style={{ flex: 1, accentColor: C.teal, cursor: "pointer" }}
-                        aria-label="Note de 1 à 10"
-                      />
-                      <span
-                        style={{
-                          ...fontCaps,
-                          fontSize: 18,
-                          letterSpacing: "0.06em",
-                          color: aNote > 0 ? OCRE : C.grisFonce,
-                          minWidth: 64,
-                          textAlign: "right",
-                        }}
-                      >
-                        {aNote > 0 ? `${aNote}/10` : "—"}
-                      </span>
-                    </div>
-                    <textarea
-                      style={{ ...champ, minHeight: 64, resize: "vertical", marginBottom: 10 }}
-                      placeholder="Votre commentaire de dégustation…"
-                      value={aTexte}
-                      onChange={(e) => setATexte(e.target.value)}
-                    />
-                    <button
-                      style={{ ...boutonPlein, padding: "9px 18px", fontSize: 12 }}
-                      onClick={() => publierAvis(it.id)}
-                      disabled={enregistrement || !aTexte.trim() || aNote === 0}
-                    >
-                      {enregistrement ? "Publication…" : "Publier l'avis"}
-                    </button>
-                  </div>
-                )}
-              </article>
-            );
-          })
+          <div className="pa-liste">
+            {filtrés.map((it) => LigneListe({ it }))}
+          </div>
         )}
       </main>
+
+      {fiche && Fiche({ it: fiche })}
 
       {/* zoom étiquette */}
       {zoom && (
@@ -1721,7 +1856,7 @@ export default function App() {
             alignItems: "center",
             justifyContent: "center",
             cursor: "zoom-out",
-            zIndex: 50,
+            zIndex: 60,
             padding: 20,
           }}
         >
