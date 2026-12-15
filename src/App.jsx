@@ -639,7 +639,9 @@ const CSS_CAVE = `
   .pa-panneau.ouvert { grid-template-rows: 1fr; }
   .pa-panneau > div { overflow: hidden; }
   .pa-grille { display: grid; gap: 18px; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); }
-  .pa-liste { display: grid; gap: 10px; max-width: 820px; margin: 0 auto; }
+  .pa { overflow-x: clip; }
+  .pa-liste { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; max-width: 820px; margin: 0 auto; }
+  .pa-ligne, .pa-carte { min-width: 0; }
   .pa-carte { cursor: pointer; overflow: hidden; display: flex; flex-direction: column; transition: transform .18s ease, box-shadow .18s ease, border-color .18s; }
   .pa-carte:hover { transform: translateY(-3px); border-color: ${C.teal}55 !important; box-shadow: 0 16px 34px rgba(0,0,0,.35) !important; }
   .pa-ligne { cursor: pointer; transition: border-color .15s; }
@@ -664,6 +666,9 @@ const CSS_CAVE = `
     .pa-carte .pa-photo { height: 160px !important; }
     .pa-carte .pa-notes-carte > span > span:nth-child(n+2) { display: none !important; }
     .pa-nom-personne { display: none; }
+    .pa-notes-ligne > span > span:nth-child(n+2) { display: none !important; }
+    .pa-notes-ligne > span > span:first-child { flex-direction: column !important; align-items: center !important; gap: 1px !important; padding: 4px 8px !important; }
+    .pa-ligne h3 { white-space: normal !important; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; line-height: 1.25; }
     .pa-voile-fiche { padding: 0; }
     .pa-fiche > article { border-radius: 0 !important; min-height: 100vh; }
     .pa-fiche-corps { flex-direction: column; align-items: center; }
@@ -1322,7 +1327,7 @@ export default function App() {
               {[it.detail, regionPropre(it)].filter(Boolean).join(" · ")}
             </p>
           </div>
-          <div style={{ flexShrink: 0 }}>
+          <div className="pa-notes-ligne" style={{ flexShrink: 0 }}>
             <Notes it={it} petite />
           </div>
         </div>
