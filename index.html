@@ -2,9 +2,16 @@
 <html lang="fr">
   <head>
     <meta charset="UTF-8" />
+    <!-- 15/12/2026 (JFD : « on fait tout ») — PARTAGE rejoint la famille des outils : écran de la couleur de l'animation
+         d'ouverture posé dès la première ligne (pas de flash de l'outil avant l'intro), retiré quand l'intro démarre, quand
+         le voile d'accès s'affiche, ou au plus tard après 5 s. -->
+    <style>html.fi-cache::after{content:"";position:fixed;inset:0;z-index:2147482999;background:#0F2238}</style>
+    <script>(function(){try{if(sessionStorage.getItem('fidal.intro.partage')==='1')return;if(window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches)return;var d=document.documentElement;d.classList.add('fi-cache');setTimeout(function(){d.classList.remove('fi-cache')},5000)}catch(e){}})();</script>
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-    <meta name="theme-color" content="#0C1827" />
+    <meta name="theme-color" content="#0F2238" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
@@ -13,12 +20,229 @@
     />
     <title>Partage Amiable — FIDAL Notaires</title>
     <style>
-      body { margin: 0; background: #0c1827; }
+      body { margin: 0; background: #0F2238; }
+      /* voile d'accès CARNET (repris de VITIS, habillé aux couleurs de PARTAGE) */
+      #acces-voile{position:fixed;inset:0;z-index:100000;background:#0F2238;display:flex;align-items:center;justify-content:center;padding:20px;font-family:'Open Sans','Segoe UI',sans-serif}
+      #acces-voile[hidden]{display:none}
+      .acces-carte{width:100%;max-width:400px;background:#16304D;border:1px solid #2A4566;border-top:4px solid #6DD5DC;border-radius:14px;padding:24px 26px;color:#E8EFF5;box-shadow:0 20px 50px rgba(0,0,0,.4)}
+      .acces-carte h2{margin:0 0 6px;font-family:Georgia,serif;font-weight:400;font-size:24px;letter-spacing:.06em}
+      .acces-carte .acces-msg{margin:0 0 12px;font-size:13.5px;line-height:1.5;color:#B8C7D4}
+      .acces-carte .acces-err{margin:0 0 10px;font-size:13px;color:#F2A08F;font-weight:600}
+      .acces-carte label{display:block;margin:12px 0 4px;font-size:10.5px;letter-spacing:.18em;text-transform:uppercase;color:#92A6B8}
+      .acces-carte input{width:100%;box-sizing:border-box;padding:10px 12px;border:1px solid #2A4566;border-radius:10px;font:inherit;font-size:14px;background:#0B1A2C;color:#E8EFF5;outline:none}
+      .acces-carte input:focus{border-color:#6DD5DC}
+      .acces-carte .acces-actions{margin-top:16px;display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+      .acces-carte button{padding:10px 18px;border:0;border-radius:10px;background:#6DD5DC;color:#0B1A2C;font:inherit;font-weight:700;letter-spacing:.08em;cursor:pointer}
+      .acces-carte button[disabled]{opacity:.5;cursor:wait}
+      .acces-carte a{color:#6DD5DC;font-size:13px}
+      #acces-bandeau{position:fixed;left:12px;bottom:12px;z-index:9000;padding:6px 10px;border-left:4px solid #B8650F;background:#FFF4E8;font:12.5px 'Open Sans',sans-serif;color:#0F2238;border-radius:3px}
     </style>
     <script src="https://connexion-omega.vercel.app/bandeau.js" defer></script>
-</head>
+  </head>
   <body>
+    <div id="acces-voile"><div class="acces-carte" id="acces-carte"><h2>PARTAGE</h2><p class="acces-msg">Vérification de votre accès…</p></div></div>
     <div id="root"></div>
     <script type="module" src="/src/main.jsx"></script>
+
+    <script>
+    /* ==================== ACCÈS PAR PERSONNE (15/12/2026) ====================
+       Voile repris de VITIS : identifiant (initiales) et mot de passe tenus dans CARNET, code du téléphone,
+       connexion unique par PLATEFORME (un passage par onglet), plage d'accès 8 h - 19 h et accès d'urgence.
+       Remplace la liste déroulante des noms : c'est la personne connectée qui signe ses rapports et ses avis.
+       Droit d'entrée : l'outil « partage » (profil Premium, administrateur général) ou « fidaltestmaitre » (Test Maître).
+       La personne connectée est publiée dans window.PARTAGE_PERSONNE et annoncée par l'évènement « partage-acces ». */
+    var ACCES = { CARNET: "https://carnet-ivory.vercel.app/api/carnet", OUTIL: "partage", OUTILS: ["partage", "fidaltestmaitre"], NOM: "PARTAGE",
+      PLATEFORME: "https://phare-ashy.vercel.app/", CLE: "partage.acces", POSTE: "partage.poste", REPLI_MS: 7 * 864e5 };
+    window.PARTAGE_PERSONNE = null;
+    function accesEchap(t){ return String(t == null ? "" : t).replace(/[&<>"]/g, function(c){ return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]; }); }
+    function accesLire(){ try{ return JSON.parse(localStorage.getItem(ACCES.CLE) || "null"); }catch(e){ return null; } }
+    function accesGarder(o){ try{ if(o) localStorage.setItem(ACCES.CLE, JSON.stringify(o)); else localStorage.removeItem(ACCES.CLE); }catch(e){} }
+    function accesPoste(v){ try{ if(v === undefined) return localStorage.getItem(ACCES.POSTE) || ""; if(v) localStorage.setItem(ACCES.POSTE, v); }catch(e){} return ""; }
+    async function accesCarnet(action, corps){
+      var r;
+      try{ r = await fetch(ACCES.CARNET, {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(Object.assign({action: action}, corps || {}))}); }
+      catch(e){ var x = new Error("Le service de connexion ne répond pas."); x.muet = true; throw x; }
+      var d = await r.json().catch(function(){ return {}; });
+      if(!r.ok){ var y = new Error(d.erreur || ("Erreur " + r.status)); y.code = r.status; y.donnees = d; if(r.status >= 500) y.muet = true; throw y; }
+      return d;
+    }
+    function accesCarte(html){ var v = document.getElementById("acces-voile"); v.hidden = false; document.getElementById("acces-carte").innerHTML = "<h2>" + ACCES.NOM + "</h2>" + html; }
+    function accesNom(p){ return p ? [p.prenom, p.nom].filter(Boolean).join(" ") : ""; }
+    function accesOuvrir(niveau, personne, repli){
+      window.PARTAGE_PERSONNE = personne ? { nom: accesNom(personne), personne: personne, niveau: niveau } : null;
+      window.ACCES_OUVERT = true;
+      document.getElementById("acces-voile").hidden = true;
+      var b = document.getElementById("acces-bandeau"); if(b) b.remove();
+      if(repli){ var z = document.createElement("div"); z.id = "acces-bandeau"; z.textContent = "Le service de connexion ne répond pas : accès ouvert sur vos derniers droits connus (valables sept jours)."; document.body.appendChild(z); }
+      try{ window.dispatchEvent(new CustomEvent("partage-acces", { detail: window.PARTAGE_PERSONNE })); }catch(e){}
+    }
+    /* avertissements avant la fermeture (19 h ou fin d'un accès d'urgence), comme dans les autres outils */
+    var accesPlageFin = 0, accesPlageUrgence = false, accesPlageVus = {}, accesPlageMin = null;
+    function accesPlage(p){
+      var fin = p && p.fin ? Number(p.fin) : 0;
+      if(fin !== accesPlageFin) accesPlageVus = {};
+      accesPlageFin = fin; accesPlageUrgence = !!(p && p.urgence);
+      if(accesPlageMin){ clearInterval(accesPlageMin); accesPlageMin = null; }
+      if(!fin) return;
+      var tour = function(){
+        var reste = accesPlageFin - Date.now();
+        if(reste <= 0){ clearInterval(accesPlageMin); accesPlageMin = null; accesPlageFin = 0; accesAvisCacher(); window.ACCES_OUVERT = false; accesVerifier(); return; }
+        var mn = Math.ceil(reste / 60000), seuil = [15, 10, 5].filter(function(x){ return mn <= x; }).pop();
+        if(seuil && !accesPlageVus[seuil]){ [15, 10, 5].forEach(function(x){ if(x >= seuil) accesPlageVus[x] = 1; }); accesAvis(mn); }
+      };
+      accesPlageMin = setInterval(tour, 20000); tour();
+    }
+    function accesAvisCacher(){ var z = document.getElementById("acces-avis"); if(z) z.hidden = true; }
+    function accesAvis(mn){
+      var z = document.getElementById("acces-avis");
+      if(!z){
+        z = document.createElement("div"); z.id = "acces-avis"; z.setAttribute("role", "alertdialog");
+        z.style.cssText = "position:fixed;left:50%;top:calc(16px + env(safe-area-inset-top,0px));transform:translateX(-50%);z-index:2147483000;width:min(440px,calc(100% - 32px));background:#16283A;color:#E8EFF5;border:2px solid #FFC900;border-radius:10px;padding:14px 18px;box-shadow:0 18px 40px rgba(0,0,0,.45);font:15px/1.45 'Open Sans',system-ui,sans-serif";
+        document.body.appendChild(z);
+      }
+      z.innerHTML = '<b style="color:#FFC900;font-size:16px">' + (accesPlageUrgence ? "Votre accès d'urgence se termine dans " : "L'étude ferme dans ") + mn + " minute" + (mn > 1 ? "s" : "") + ".</b>"
+        + '<p style="margin:6px 0 10px;color:#B8C7D4">Terminez votre rapport : à l\'heure dite, l\'outil se fermera de lui-même.</p>'
+        + '<button type="button" style="font:inherit;font-weight:600;padding:6px 14px;border:0;border-radius:5px;background:#FFC900;color:#1B2A3A;cursor:pointer">J\'ai compris</button>';
+      z.hidden = false; z.querySelector("button").onclick = function(){ z.hidden = true; };
+    }
+    function accesAdresseRetour(){ return ACCES.PLATEFORME + "?retour=" + encodeURIComponent(location.origin + location.pathname + location.search); }
+    function accesFerme(e){
+      var f = (e && e.donnees && e.donnees.ferme) || {};
+      accesCarte('<p class="acces-msg" style="font-size:18px;margin-bottom:6px;color:#E8EFF5"><b>' + accesEchap(f.titre || "L'étude est fermée.") + "</b></p>"
+        + '<p class="acces-msg">' + accesEchap(f.texte || "") + "</p>"
+        + '<p class="acces-msg">En cas d\'urgence, demandez l\'accès : la première demande de la semaine, un jour ouvré, ouvre une heure tout de suite ; les autres partent à Jean-François Dumetz.</p>'
+        + '<div class="acces-actions"><a href="' + ACCES.PLATEFORME + '?urgence=1&retour=' + encodeURIComponent(location.origin + location.pathname + location.search) + '">Demander un accès d\'urgence</a><a href="' + ACCES.PLATEFORME + '">Ouvrir PLATEFORME</a></div>');
+      accesPlage(null); accesAvisCacher();
+    }
+    function accesParPlateforme(){
+      /* une seule tentative par onglet, pour ne jamais tourner en rond */
+      try{ if(sessionStorage.getItem(ACCES.CLE + ".sso")) return false; sessionStorage.setItem(ACCES.CLE + ".sso", "1"); }catch(e){ return false; }
+      location.replace(accesAdresseRetour());
+      return true;
+    }
+    function accesEcranConnexion(message, garde){
+      var code = !!(garde && garde.code);
+      accesCarte('<p class="acces-msg">' + (code ? "Saisissez le code à six chiffres affiché par votre téléphone (ou un code de secours)." : "Connectez-vous avec vos initiales et votre mot de passe, les mêmes que sur PLATEFORME.") + "</p>"
+        + (message ? '<p class="acces-err">' + accesEchap(message) + "</p>" : "")
+        + '<form id="acces-form"><label for="acces-id">Identifiant (initiales)</label><input id="acces-id" autocomplete="username" autocapitalize="none" spellcheck="false">'
+        + '<label for="acces-mdp">Mot de passe</label><input id="acces-mdp" type="password" autocomplete="current-password">'
+        + (code ? '<label for="acces-code">Code du téléphone</label><input id="acces-code" inputmode="numeric" autocomplete="one-time-code">' : "")
+        + '<div class="acces-actions"><button type="submit">Se connecter</button><a href="' + accesAdresseRetour() + '">Se connecter par PLATEFORME</a></div></form>');
+      var f = document.getElementById("acces-form"), ci = document.getElementById("acces-id"), cm = document.getElementById("acces-mdp"), cc = document.getElementById("acces-code");
+      if(garde){ ci.value = garde.id || ""; cm.value = garde.mdp || ""; }
+      f.addEventListener("submit", async function(ev){
+        ev.preventDefault(); var bt = f.querySelector("button"); bt.disabled = true;
+        var id = ci.value.trim(), mdp = cm.value, corps = {identifiant: id, mdp: mdp, deux_facteurs: true, poste: accesPoste()};
+        if(cc && cc.value.trim()) corps.code = cc.value.trim();
+        try{
+          var d = await accesCarnet("p_connexion", corps);
+          if(d.code_demande){ accesEcranConnexion("", {code: true, id: id, mdp: mdp}); return; }
+          if(d.poste) accesPoste(d.poste);
+          accesDecider(d, d.jeton);
+        }catch(e){
+          if(e.code === 423 && e.donnees && e.donnees.ferme){ if(e.donnees.poste) accesPoste(e.donnees.poste); accesFerme(e); return; }
+          accesEcranConnexion(e.muet ? "Le service de connexion ne répond pas pour l'instant : réessayez dans un moment." : e.message, {code: code, id: id, mdp: code ? mdp : ""});
+        }
+      });
+      var c = code ? cc : ci; if(c) c.focus();
+    }
+    function accesNiveau(acces){
+      var n = 0; ACCES.OUTILS.forEach(function(o){ n = Math.max(n, Number((acces || {})[o]) || 0); }); return n;
+    }
+    function accesDecider(d, jeton){
+      var nom = accesNom(d.personne);
+      if(d.provisoire){
+        accesGarder(null);
+        accesCarte('<p class="acces-msg">' + (nom ? accesEchap(nom) + ", votre " : "Votre ") + "mot de passe est encore provisoire. Choisissez d'abord votre mot de passe personnel dans PLATEFORME, puis revenez dans PARTAGE.</p>"
+          + '<div class="acces-actions"><a href="' + ACCES.PLATEFORME + '">Ouvrir PLATEFORME</a></div>'); return;
+      }
+      var niveau = accesNiveau(d.acces);
+      try{ sessionStorage.removeItem(ACCES.CLE + ".sso"); }catch(e){}
+      accesGarder({jeton: jeton, niveau: niveau, le: Date.now(), personne: d.personne || null, contact: d.contact || ""});
+      accesPlage(d.plage);
+      if(niveau >= 1){ accesOuvrir(niveau, d.personne, false); return; }
+      var sujet = "PLATEFORME — demande d'accès à PARTAGE", corps = "Bonjour,\n\nJe souhaite accéder à l'outil PARTAGE (la cave).\n\n" + nom;
+      accesCarte('<p class="acces-msg">' + (nom ? accesEchap(nom) + " : " : "") + "<b>en attente d'ouverture d'accès.</b><br>Votre compte n'a pas encore accès à PARTAGE.</p>"
+        + '<div class="acces-actions">' + (d.contact ? '<a href="mailto:' + encodeURIComponent(d.contact) + "?subject=" + encodeURIComponent(sujet) + "&body=" + encodeURIComponent(corps) + '">Demander l\'accès par courriel</a>' : "")
+        + '<a href="' + ACCES.PLATEFORME + '">Ouvrir PLATEFORME</a><a href="#" id="acces-autre">Changer de compte</a></div>');
+      var a = document.getElementById("acces-autre"); if(a) a.addEventListener("click", function(ev){ ev.preventDefault(); accesGarder(null); accesEcranConnexion(); });
+    }
+    async function accesVerifier(){
+      /* en local (fichier ouvert hors ligne ou serveur de mise au point) le voile ne joue pas */
+      if((location.protocol === "file:" || location.hostname === "localhost" || location.hostname === "127.0.0.1") && !window.ACCES_ESSAI){
+        accesOuvrir(1, window.ACCES_PERSONNE_ESSAI || {prenom: "Essai", nom: "Local"}, false); return;
+      }
+      var jeton = null, m = /[#&]acces=([^&]+)/.exec(location.hash || "");
+      if(m){ try{ jeton = decodeURIComponent(m[1]); }catch(e){ jeton = null; }
+        try{ history.replaceState(null, "", location.pathname + location.search); }catch(e){} }
+      var garde = accesLire();
+      if(!jeton && garde && garde.jeton) jeton = garde.jeton;
+      if(!jeton){ if(!accesParPlateforme()) accesEcranConnexion(); return; }
+      try{ accesDecider(await accesCarnet("p_moi", {jeton: jeton}), jeton); }
+      catch(e){
+        if(e.muet){
+          if(garde && garde.jeton === jeton && garde.niveau >= 1 && Date.now() - (garde.le || 0) < ACCES.REPLI_MS){ accesOuvrir(garde.niveau, garde.personne, true); return; }
+          accesCarte('<p class="acces-err">Le service de connexion ne répond pas pour l\'instant.</p><p class="acces-msg">Votre accès ne peut pas être vérifié. Réessayez dans un moment.</p><div class="acces-actions"><button type="button" id="acces-re">Réessayer</button></div>');
+          document.getElementById("acces-re").addEventListener("click", function(){ accesCarte('<p class="acces-msg">Vérification de votre accès…</p>'); accesVerifier(); });
+          return;
+        }
+        accesGarder(null);
+        if(e.code === 423 && e.donnees && e.donnees.ferme){ accesFerme(e); return; }
+        if(e.code === 401 && accesParPlateforme()) return;
+        accesEcranConnexion(e.code === 401 ? (e.message || "Connexion expirée, reconnectez-vous.") : e.message);
+      }
+    }
+    window.accesDeconnecter = function(){ accesGarder(null); window.ACCES_OUVERT = false; window.PARTAGE_PERSONNE = null; accesEcranConnexion(); };
+    accesVerifier();
+    </script>
+
+    <!-- animation d'ouverture commune (rideau depuis le trait), jouée une fois par session, après le voile d'accès -->
+    <style>
+    #fidal-intro{position:fixed;inset:0;z-index:2147483000;background:#0F2238;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:.9rem;pointer-events:none}
+    #fidal-intro[hidden]{display:none!important}
+    #fidal-intro .fi-nom{font:normal clamp(2.6rem,8vw,5.2rem)/1 Georgia,"Times New Roman",serif;letter-spacing:.06em;color:#E8EFF5;text-align:center;padding:0 16px}
+    #fidal-intro .fi-trait{width:0;height:1px;background:#6DD5DC;box-shadow:0 0 10px #6DD5DC}
+    #fidal-intro .fi-sous{font:12px Consolas,"Cascadia Mono","Lucida Console",monospace;letter-spacing:.32em;text-transform:uppercase;color:#92A6B8;opacity:0}
+    #fidal-intro.fi-joue .fi-nom{animation:fiNom 1.1s cubic-bezier(.2,.7,.2,1) both}
+    #fidal-intro.fi-joue .fi-trait{animation:fiTrait .9s .45s ease-out both}
+    #fidal-intro.fi-joue .fi-sous{animation:fiSous .6s .9s ease-out both}
+    #fidal-intro.fi-part{animation:fiRideau .85s cubic-bezier(.7,0,.2,1) both}
+    #fidal-intro.fi-part .fi-nom,#fidal-intro.fi-part .fi-sous{animation:fiEfface .3s ease both}
+    #fidal-intro.fi-part .fi-trait{animation:fiTraitLarge .85s cubic-bezier(.7,0,.2,1) both}
+    @keyframes fiNom{from{opacity:0;letter-spacing:.6em;filter:blur(6px)}to{opacity:1;letter-spacing:.06em;filter:none}}
+    @keyframes fiTrait{from{width:0}to{width:min(22rem,60vw)}}
+    @keyframes fiSous{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
+    @keyframes fiRideau{0%,35%{clip-path:inset(0 0 0 0)}100%{clip-path:inset(50% 0 50% 0)}}
+    @keyframes fiEfface{to{opacity:0}}
+    @keyframes fiTraitLarge{0%{width:min(22rem,60vw)}35%{width:100vw}100%{width:100vw;opacity:0}}
+    </style>
+    <div id="fidal-intro" hidden aria-hidden="true"><div class="fi-nom">PARTAGE</div><div class="fi-trait"></div><div class="fi-sous">FIDAL Notaires</div></div>
+    <script>
+    (function(){
+      var CLE = 'fidal.intro.partage';
+      function decouvrir(){ document.documentElement.classList.remove('fi-cache'); }
+      try { if (sessionStorage.getItem(CLE) === '1') { decouvrir(); return; } } catch (e) {}
+      if (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches) { decouvrir(); return; }
+      var fait = false;
+      function voileVisible(){
+        var v = document.getElementById('acces-voile');
+        return !!(v && !v.hidden && getComputedStyle(v).display !== 'none');
+      }
+      function pret(){ return window.ACCES_OUVERT === true; }
+      function jouer(){
+        if (fait) return; fait = true;
+        try { sessionStorage.setItem(CLE, '1'); } catch (e) {}
+        var i = document.getElementById('fidal-intro'); if (!i) { decouvrir(); return; }
+        i.hidden = false; i.classList.add('fi-joue'); decouvrir();
+        setTimeout(function(){ i.classList.add('fi-part'); }, 1700);
+        setTimeout(function(){ i.hidden = true; i.classList.remove('fi-joue', 'fi-part'); }, 2600);
+      }
+      function suivre(){
+        var t = setInterval(function(){ if (pret()) { clearInterval(t); jouer(); } else if (voileVisible() && document.getElementById('acces-form')) decouvrir(); }, 150);
+        setTimeout(function(){ clearInterval(t); decouvrir(); }, 120000);
+      }
+      if (document.readyState === 'complete') setTimeout(suivre, 300); else window.addEventListener('load', function(){ setTimeout(suivre, 300); });
+    })();
+    </script>
   </body>
 </html>
