@@ -1,5 +1,6 @@
 import { sql } from "@vercel/postgres";
 import { archiverRapport } from "./_drive.js";
+import { verifierAcces } from "./_acces.js";
 
 // Détection automatique de la chaîne de connexion Postgres, quel que soit
 // le nom de variable choisi par l'intégration Neon (POSTGRES_URL,
@@ -27,11 +28,22 @@ async function assurerTable() {
 
 export default async function handler(req, res) {
   try {
+    if (!(await verifierAcces(req, res))) return;
     await assurerTable();
 
     if (req.method === "GET") {
-      const { rows } = await sql`SELECT data FROM rapports ORDER BY created DESC LIMIT 200`;
-      return res.status(200).json({ items: rows.map((r) => r.data) });
+      // ?photos=id1,id2… : les photos prises, par paquets (chargement au fur et à mesure, 20/12/2026)
+      const demande = String(req.query?.photos || "").trim();
+      if (demande) {
+        const ids = demande.split(",").map((x) => x.trim()).filter(Boolean).slice(0, 24);
+        const { rows } = await sql`SELECT id, data->>'photo' AS photo FROM rapports WHERE id = ANY(${ids})`;
+        const photos = {};
+        for (const r of rows) if (r.photo) photos[r.id] = r.photo;
+        return res.status(200).json({ photos });
+      }
+      // la liste, SANS les photos prises (légère) ; aPhoto dit s'il y en a une à demander ensuite
+      const { rows } = await sql`SELECT (data - 'photo') AS data, (data ? 'photo') AS a_photo FROM rapports ORDER BY created DESC LIMIT 200`;
+      return res.status(200).json({ items: rows.map((r) => ({ ...r.data, aPhoto: !!r.a_photo })) });
     }
 
     if (req.method === "POST") {
