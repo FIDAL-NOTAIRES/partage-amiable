@@ -357,14 +357,38 @@ function moyenne(avis) {
   return notes.reduce((s, a) => s + a.note, 0) / notes.length;
 }
 
+// Image d'attente (photo de l'étiquette pas encore arrivée) : fond neutre, sans requête
+const ATTENTE_PHOTO =
+  "data:image/svg+xml;utf8," +
+  encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 3 4"><rect width="3" height="4" fill="#1a3150"/></svg>');
+
 function srcAffiche(it) {
-  // Photo officielle (via le relais /api/photo) si disponible, sinon la photo prise
-  return it.photoOff ? `/api/photo?u=${encodeURIComponent(it.photoOff)}` : it.photo;
+  // Photo officielle (via le relais /api/photo) si disponible et lisible, sinon la photo prise ;
+  // la photo prise arrive après la liste (chargement au fur et à mesure, 20/12/2026) : image d'attente en attendant.
+  if (it.photoOff && !it._offKO) return `/api/photo?u=${encodeURIComponent(it.photoOff)}`;
+  return it.photo || ATTENTE_PHOTO;
 }
 
-async function apiJson(url, options) {
-  const r = await fetch(url, options);
-  if (!r.ok) throw new Error(`API ${url} : ${r.status}`);
+// Connexion CARNET (posée par le voile d'index.html) : le serveur de PARTAGE la vérifie à chaque appel (20/12/2026).
+function jetonAcces() {
+  try {
+    const o = JSON.parse(localStorage.getItem("partage.acces") || "null");
+    return (o && o.jeton) || "";
+  } catch {
+    return "";
+  }
+}
+
+async function apiJson(url, options = {}) {
+  const headers = { ...(options.headers || {}) };
+  const j = jetonAcces();
+  if (j) headers["x-acces"] = j;
+  const r = await fetch(url, { ...options, headers });
+  if (!r.ok) {
+    const e = new Error(`API ${url} : ${r.status}`);
+    e.code = r.status;
+    throw e;
+  }
   return r.json();
 }
 
@@ -784,17 +808,50 @@ export default function App() {
 
   /* ---------- la cave (Postgres, via le serveur) : chargée dès l'ouverture, pendant la connexion ---------- */
 
+  // La liste arrive d'abord SANS les photos prises (légère, affichée tout de suite) ;
+  // les photos suivent ensuite par paquets de 12, dans l'ordre de la cave.
+  const tourCharge = useRef(0);
   async function chargerCave() {
+    const tour = ++tourCharge.current;
     setChargement(true);
     setErreur("");
+    let liste = [];
     try {
       const data = await apiJson("/api/items");
-      setItems(Array.isArray(data.items) ? data.items : []);
-    } catch {
-      setErreur("La cave n'a pas pu être ouverte. Réessayez dans un instant.");
+      liste = Array.isArray(data.items) ? data.items : [];
+      setItems(liste);
+    } catch (e) {
+      // pas encore connecté (voile en cours) : la cave se rechargera à l'ouverture de l'accès
+      if (e.code !== 401) setErreur("La cave n'a pas pu être ouverte. Réessayez dans un instant.");
+      setChargement(false);
+      return;
     }
     setChargement(false);
+    const ids = liste.filter((x) => x.aPhoto && !x.photo).map((x) => x.id);
+    for (let i = 0; i < ids.length; i += 12) {
+      if (tour !== tourCharge.current) return; // un rechargement plus récent a pris le relais
+      try {
+        const d = await apiJson("/api/items?photos=" + encodeURIComponent(ids.slice(i, i + 12).join(",")));
+        const ph = d.photos || {};
+        setItems((prev) => prev.map((x) => (ph[x.id] && !x.photo ? { ...x, photo: ph[x.id] } : x)));
+      } catch {
+        /* un paquet manqué : les cartes gardent l'image d'attente */
+      }
+    }
   }
+
+  // la photo officielle ne s'affiche pas : on bascule sur la photo prise (ou l'image d'attente jusqu'à son arrivée)
+  function secoursPhoto(it) {
+    if (it._offKO) return;
+    setItems((prev) => prev.map((x) => (x.id === it.id ? { ...x, _offKO: true } : x)));
+  }
+
+  // accès ouvert par le voile CARNET : (re)charger la cave avec la connexion
+  useEffect(() => {
+    const ouvert = () => chargerCave();
+    window.addEventListener("partage-acces", ouvert);
+    return () => window.removeEventListener("partage-acces", ouvert);
+  }, []);
 
   useEffect(() => {
     chargerCave();
@@ -1084,7 +1141,7 @@ export default function App() {
                       src={srcAffiche(it)}
                       alt=""
                       onError={(e) => {
-                        if (it.photo && e.currentTarget.src !== it.photo) e.currentTarget.src = it.photo;
+                        secoursPhoto(it);
                       }}
                       style={{
                         width: 44,
@@ -1175,7 +1232,7 @@ export default function App() {
           alt={it.nom}
           loading="lazy"
           onError={(e) => {
-            if (it.photo && e.currentTarget.src !== it.photo) e.currentTarget.src = it.photo;
+            secoursPhoto(it);
           }}
           style={{
             width: "100%",
@@ -1305,7 +1362,7 @@ export default function App() {
             alt={it.nom}
             loading="lazy"
             onError={(e) => {
-              if (it.photo && e.currentTarget.src !== it.photo) e.currentTarget.src = it.photo;
+              secoursPhoto(it);
             }}
             style={{
               width: 46,
@@ -1355,7 +1412,7 @@ export default function App() {
                   src={srcAffiche(it)}
                   alt={it.nom}
                   onError={(e) => {
-                    if (it.photo && e.currentTarget.src !== it.photo) e.currentTarget.src = it.photo;
+                    secoursPhoto(it);
                   }}
                   onClick={(e) => setZoom(e.currentTarget.src)}
                   style={{
