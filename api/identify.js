@@ -1,7 +1,10 @@
+import { verifierAcces } from "./_acces.js";
+
 // Identification de l'étiquette : vision Claude + recherche web
 // Retourne aussi la note d'un grand guide et une photo officielle si trouvées.
 export default async function handler(req, res) {
   if (req.method !== "POST") return res.status(405).json({ error: "POST uniquement" });
+  if (!(await verifierAcces(req, res))) return;
   try {
     const { image } = req.body || {};
     if (!image) return res.status(400).json({ error: "image manquante" });
