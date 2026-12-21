@@ -1,6 +1,10 @@
 import { verifierAcces } from "./_acces.js";
 
 // Identification de l'étiquette : vision Claude + recherche web
+// 21/12/2026 — claude-sonnet-4-6 sera retiré par Anthropic (au plus tôt le 17/02/2027) : passage à claude-sonnet-5-5,
+// même réglage que MONETA et TRENTE (réflexion seulement entre les recherches, un repli sans réflexion si l'API la refuse).
+// Modèle réglable par la variable ANTHROPIC_MODEL sur Vercel. Pas de modèle léger : arbitrage de JFD du 20/12 (qualité d'abord).
+const MODELE = process.env.ANTHROPIC_MODEL || "claude-sonnet-5-5";
 // Retourne aussi la note d'un grand guide et une photo officielle si trouvées.
 export default async function handler(req, res) {
   if (req.method !== "POST") return res.status(405).json({ error: "POST uniquement" });
@@ -13,15 +17,18 @@ export default async function handler(req, res) {
       return res.status(500).json({ error: "clé API manquante" });
     }
 
-    const reponse = await fetchIA("https://api.anthropic.com/v1/messages", {
+    const envoyer = (corps) => fetchIA("https://api.anthropic.com/v1/messages", {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
         "x-api-key": process.env.ANTHROPIC_API_KEY,
         "anthropic-version": "2023-06-01",
       },
-      body: JSON.stringify({
-        model: "claude-sonnet-4-6",
+      body: JSON.stringify(corps),
+    });
+    const requete = {
+        model: MODELE,
+        thinking: { type: "between_tools" },
         max_tokens: 1500,
         messages: [
           {
@@ -56,11 +63,13 @@ export default async function handler(req, res) {
           },
         ],
         tools: [{ type: "web_search_20250305", name: "web_search" }],
-      }),
-    });
+    };
+    let reponse = await envoyer(requete);
 
     // Lire en texte d'abord pour pouvoir logger même si ce n'est pas du JSON
-    const brut = await reponse.text();
+    let brut = await reponse.text();
+    // 21/12/2026 — repli unique : si l'API refuse le réglage de réflexion (modèle choisi par ANTHROPIC_MODEL), on renvoie sans lui
+    if (reponse.status === 400 && /thinking/i.test(brut)) { const { thinking, ...sans } = requete; reponse = await envoyer(sans); brut = await reponse.text(); }
     let data;
     try {
       data = JSON.parse(brut);
